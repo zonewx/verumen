@@ -36,6 +36,10 @@ body {
   75%  { opacity: 1; transform: translateY(0); }
   100% { opacity: 0; transform: translateY(-6px); }
 }
+@keyframes flash-timer {
+  from { transform: scaleX(1); }
+  to   { transform: scaleX(0); }
+}
 
 /* Smooth transitions */
 * { transition-property: color, border-color; transition-duration: 150ms; }

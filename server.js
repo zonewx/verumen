@@ -2211,6 +2211,31 @@ app.delete('/api/admin/announcements/:id', requireAdmin, async (req, res) => {
 });
 
 // ── Moderator routes ─────────────────────────────────────────────────────────
+// Read-only overview for the moderator panel: system health, registration settings and totals.
+// Nothing here can change state; the settings are only changed through the admin endpoints.
+app.get('/api/mod/overview', requireModerator, async (req, res) => {
+  try {
+    const [{ count: userCount }, { count: totalTrades }, { data: settings }, { data: dbSize }] = await Promise.all([
+      db.from('profiles').select('*', { count: 'exact', head: true }),
+      db.from('cs_inventory').select('*', { count: 'exact', head: true }),
+      db.from('app_settings').select('key, value').in('key', ['allowRegistration', 'userLimit']),
+      db.rpc('get_db_size_stats'),
+    ]);
+    const s = {};
+    (settings || []).forEach(r => { s[r.key] = r.value; });
+    const mem = process.memoryUsage();
+    res.json({
+      system: { uptime: Math.floor(process.uptime()), nodeVersion: process.version, memoryMB: Math.round(mem.rss/1024/1024), heapUsedMB: Math.round(mem.heapUsed/1024/1024) },
+      registration: { allowRegistration: s.allowRegistration !== 'false', userLimit: parseInt(s.userLimit || '0', 10) },
+      totals: { userCount: userCount || 0, totalTrades: totalTrades || 0 },
+      dbSize: dbSize ? { dbSizeBytes: dbSize.dbSizeBytes, dbSizePretty: dbSize.dbSizePretty } : null,
+    });
+  } catch(e) {
+    log.error('mod/overview failed', { error: e.message });
+    res.status(500).json({ error: e.message });
+  }
+});
+
 // Staff action log for the admin and moderator panels, newest first
 app.get('/api/mod/log', requireModerator, async (req, res) => {
   const { data, error } = await db.from('moderation_log').select('*').order('created_at', { ascending:false }).limit(200);

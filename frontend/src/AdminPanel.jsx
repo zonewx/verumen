@@ -422,7 +422,7 @@ export default function AdminPanel({ authUsername }) {
         ) : !stats && tab === 'overview' ? (
           <div className="flex flex-col items-center justify-center py-20 gap-3 font-mono text-xs text-zinc-500">
             <p>failed to load stats</p>
-            <button onClick={fetchStats} className={termBtn}><IconRefresh size={11} />retry</button>
+            <button onClick={fetchStats} className={termBtn}><IconRefresh size={11} />Retry</button>
           </div>
         ) : (
           <>
@@ -430,7 +430,7 @@ export default function AdminPanel({ authUsername }) {
             {tab === 'overview' && stats && (
               <div className="flex flex-col gap-4">
                 {/* System */}
-                <Panel title="System" right={<button onClick={() => { fetchStats(); fetchDbSize(); }} className="inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-200 transition"><IconRefresh size={10} />refresh</button>}>
+                <Panel title="System" right={<button onClick={() => { fetchStats(); fetchDbSize(); }} className="inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-200 transition"><IconRefresh size={10} />Refresh</button>}>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     <Stat label="Uptime" value={formatUptime(stats.system.uptime)} />
                     <Stat label="Memory" value={`${stats.system.memoryMB} MB`} />
@@ -478,7 +478,7 @@ export default function AdminPanel({ authUsername }) {
                           onKeyDown={e => e.key === 'Enter' && saveUserLimit()}
                           className={`w-20 px-2 py-1 rounded-md border font-mono text-sm text-center outline-none ${noSpinner} transition bg-zinc-900/70 border-zinc-800 text-white focus:border-emerald-500/40 focus:ring-2 focus:ring-emerald-500/10`}
                         />
-                        <button onClick={saveUserLimit} className={termBtn}>save</button>
+                        <button onClick={saveUserLimit} className={termBtn}>Save</button>
                       </div>
                     </div>
                   </div>
@@ -544,7 +544,7 @@ export default function AdminPanel({ authUsername }) {
                 <div className="flex items-center gap-3">
                   <input value={userSearch} onChange={e => setUserSearch(e.target.value)} placeholder="Search users…" className={`${termInput} flex-1`} />
                   <p className="font-mono text-[11px] shrink-0 text-zinc-500">{stats.users.length} users</p>
-                  <button onClick={fetchStats} className={termBtn}><IconRefresh size={11} />refresh</button>
+                  <button onClick={fetchStats} className={termBtn}><IconRefresh size={11} />Refresh</button>
                 </div>
                 {[...stats.users]
                   .filter(u => !userSearch || u.username.toLowerCase().includes(userSearch.toLowerCase()))
@@ -579,7 +579,7 @@ export default function AdminPanel({ authUsername }) {
                         </div>
                         <p className="font-mono text-[11px] text-zinc-500 mt-0.5">joined {new Date(u.createdAt).toLocaleDateString()}</p>
                       </div>
-                      <a href={`/user/${u.username}`} onClick={e => e.stopPropagation()} className={termBtn}>profile</a>
+                      <a href={`/user/${u.username}`} onClick={e => e.stopPropagation()} className={termBtn}>Profile</a>
                       <svg className={`w-4 h-4 text-zinc-500 shrink-0 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7"/></svg>
                     </div>
 
@@ -844,9 +844,9 @@ export default function AdminPanel({ authUsername }) {
                           </div>
                           {tableData.total > tableData.limit && (
                             <div className="flex items-center justify-between px-4 py-2.5 border-t border-zinc-800/90 shrink-0">
-                              <button disabled={tablePage === 0} onClick={() => { const p = tablePage - 1; setTablePage(p); fetchTableData(selectedTable, p, tableUserFilter); }} className={termBtn}>← prev</button>
+                              <button disabled={tablePage === 0} onClick={() => { const p = tablePage - 1; setTablePage(p); fetchTableData(selectedTable, p, tableUserFilter); }} className={termBtn}>← Prev</button>
                               <span className="font-mono text-[11px] text-zinc-500">page {tablePage + 1} / {Math.ceil(tableData.total / tableData.limit)}</span>
-                              <button disabled={(tablePage + 1) * tableData.limit >= tableData.total} onClick={() => { const p = tablePage + 1; setTablePage(p); fetchTableData(selectedTable, p, tableUserFilter); }} className={termBtn}>next →</button>
+                              <button disabled={(tablePage + 1) * tableData.limit >= tableData.total} onClick={() => { const p = tablePage + 1; setTablePage(p); fetchTableData(selectedTable, p, tableUserFilter); }} className={termBtn}>Next →</button>
                             </div>
                           )}
                         </>
@@ -887,7 +887,7 @@ export default function AdminPanel({ authUsername }) {
                         {['info', 'success', 'warning', 'error'].map(t => (
                           <button key={t} type="button" onClick={() => setAnnForm(f => ({ ...f, type: t }))}
                             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border font-mono text-[11px] transition ${annForm.type === t ? typeColors[t] : 'border-zinc-800 bg-zinc-900/70 text-zinc-500 hover:text-zinc-300'}`}>
-                            <span className={`w-1.5 h-1.5 rounded-full ${typeDot[t]}`} />{t}
+                            <span className={`w-1.5 h-1.5 rounded-full ${typeDot[t]}`} />{t[0].toUpperCase() + t.slice(1)}
                           </button>
                         ))}
                       </div>
@@ -902,7 +902,7 @@ export default function AdminPanel({ authUsername }) {
                         </div>
                       </div>
                     )}
-                    <button onClick={postAnnouncement} className={`${termBtnGo} self-start mt-1 px-3 py-1.5`}>post announcement</button>
+                    <button onClick={postAnnouncement} className={`${termBtnGo} self-start mt-1 px-3 py-1.5`}>Post announcement</button>
                   </div>
                 </Panel>
 
@@ -946,7 +946,7 @@ export default function AdminPanel({ authUsername }) {
               return (
                 <Link key={sec.key} to={sec.path} aria-current={active ? 'page' : undefined}
                   className={`flex items-center justify-between px-4 py-2 font-mono text-xs transition ${active ? 'bg-emerald-500/10 text-emerald-200 shadow-[inset_2px_0_0_rgba(16,185,129,0.8)]' : 'text-zinc-300 hover:bg-zinc-900/60 hover:text-white'}`}>
-                  <span>{sec.label.toLowerCase()}</span>
+                  <span>{sec.label}</span>
                   {meta != null && <span className={`text-[11px] tabular-nums ${active ? 'text-emerald-200/70' : 'text-zinc-600'}`}>{meta}</span>}
                 </Link>
               );

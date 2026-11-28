@@ -4,7 +4,6 @@ import GlobalBar from './GlobalBar';
 import { TOPBAR_H, contentColumn } from './ui';
 import apiCache from './apiCache';
 import { getToken, setToken, clearToken } from './tokenStore';
-import { IconAlert } from './icons';
 import { flash } from './flash';
 import { startPresence, stopPresence } from './presence';
 import AuthBackdrop from './AuthBackdrop';
@@ -748,25 +747,35 @@ export default function App() {
       {/* Global flash notification — centered in content area */}
       {globalFlash && (
         <div className="fixed z-[9998] pointer-events-none flex justify-center" style={{ top: TOPBAR_H + 12, left: 0, right: 0 }}>
-          <div
-            className="flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-zinc-800 border border-zinc-700 shadow-[0_4px_24px_rgba(0,0,0,0.6)]"
-            style={{ animation: `flash-toast ${globalFlash.ms}ms ease forwards` }}
-          >
-            {globalFlash.msg.startsWith('✓') ? (
-              <svg className="w-4 h-4 text-emerald-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7"/>
-              </svg>
-            ) : globalFlash.msg.startsWith('✗') ? (
-              <IconAlert size={16} className="text-red-400 shrink-0" />
-            ) : (
-              <svg className="w-4 h-4 text-zinc-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-              </svg>
-            )}
-            <span className="text-sm font-medium text-zinc-100 whitespace-nowrap">
-              {/^[✓✗] /.test(globalFlash.msg) ? globalFlash.msg.slice(2) : globalFlash.msg}
-            </span>
-          </div>
+          {(() => {
+            // Terminal-style toast: tone tag, message, and a thin bar that runs down while the toast is fully visible
+            // (it empties at 75% of the lifetime, exactly when flash-toast starts fading out)
+            const tone = globalFlash.msg.startsWith('✓') ? 'ok' : globalFlash.msg.startsWith('✗') ? 'err' : 'info';
+            const t = {
+              ok:   { tag: 'ok',   text: 'text-emerald-400', dot: 'bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.8)]', bar: 'bg-emerald-500/60' },
+              err:  { tag: 'err',  text: 'text-red-400',     dot: 'bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.8)]',   bar: 'bg-red-500/60' },
+              info: { tag: 'info', text: 'text-zinc-400',    dot: 'bg-zinc-400',                                       bar: 'bg-zinc-500/60' },
+            }[tone];
+            return (
+              <div
+                key={globalFlash.msg + globalFlash.ms}
+                className="relative max-w-[calc(100vw-32px)] overflow-hidden rounded-lg border border-zinc-800/90 bg-zinc-950/85 backdrop-blur-md shadow-2xl shadow-black/60"
+                style={{ animation: `flash-toast ${globalFlash.ms}ms ease forwards` }}
+              >
+                <div className="flex items-center gap-3 px-3.5 h-9 font-mono text-xs">
+                  <span className={`flex items-center gap-2 text-[10px] uppercase tracking-[0.2em] ${t.text}`}>
+                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${t.dot}`} />{t.tag}
+                  </span>
+                  <span className="w-px h-3.5 bg-zinc-800" />
+                  <span className="text-zinc-200 truncate">
+                    {/^[✓✗] /.test(globalFlash.msg) ? globalFlash.msg.slice(2) : globalFlash.msg}
+                  </span>
+                </div>
+                <span className={`absolute left-0 bottom-0 h-px w-full origin-left ${t.bar}`}
+                  style={{ animation: `flash-timer ${Math.round(globalFlash.ms * 0.75)}ms linear forwards` }} />
+              </div>
+            );
+          })()}
         </div>
       )}
     </div>
