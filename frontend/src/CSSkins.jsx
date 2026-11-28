@@ -758,7 +758,7 @@ const [inventory, setInventory] = useState(() => apiCache.get('/api/cs/inventory
   );
 
   return (
-    <div className={`flex flex-col flex-1 min-h-0 overflow-y-auto bg-zinc-900 text-white`}>
+    <div className={`flex flex-col flex-1 min-h-0 overflow-y-auto text-white`}>
       <div className={`${contentColumn} px-6 py-8 w-full flex flex-col lg:flex-row gap-4 items-stretch lg:items-start`}>
 
         {/* Section selector: on the left from lg up (order-first), above the content on smaller screens */}

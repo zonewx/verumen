@@ -1,26 +1,29 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getToken } from './tokenStore';
-import { card, input, label, btnConfirm } from './ui';
+import { termBtnGo, termInput, termLabel, Panel, Badge } from './term';
 
 const authHeaders = () => {
   const token = getToken();
   return { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
 };
 
+// A settings block: terminal panel with the title in its header strip and the description on top of the body
 function Section({ title, desc, children }) {
   return (
-    <div className={`${card} p-6`}>
-      <h2 className="text-sm font-semibold text-white">{title}</h2>
-      {desc && <p className="text-xs text-zinc-400 mt-1 mb-5">{desc}</p>}
+    <Panel title={title} bodyClassName="p-5">
+      {desc && <p className="text-xs text-zinc-500 mb-4">{desc}</p>}
       {children}
-    </div>
+    </Panel>
   );
 }
 
 function Status({ msg }) {
   if (!msg) return null;
-  return <p className={`text-xs mt-3 font-medium ${msg.ok ? 'text-emerald-400' : 'text-red-400'}`}>{msg.text}</p>;
+  return <p className={`font-mono text-[11px] mt-3 ${msg.ok ? 'text-emerald-400' : 'text-red-400'}`}>{msg.text}</p>;
 }
+
+const hint = 'font-mono text-[11px] mt-1.5 text-zinc-500';
+const field = 'flex items-center gap-2 px-3 py-2 rounded-lg bg-zinc-900/70 border text-sm';
 
 function UsernameSection({ authUsername }) {
   const [newUsername, setNewUsername] = useState('');
@@ -56,12 +59,12 @@ function UsernameSection({ authUsername }) {
 
   return (
     <Section title="Username" desc="Your username is how you sign in and how others find you.">
-      <p className="text-xs text-zinc-400 mb-3">Current: <span className="font-semibold text-white">{authUsername}</span></p>
+      <p className="font-mono text-[11px] text-zinc-500 mb-4">current <span className="font-sans text-sm font-semibold text-white ml-1">{authUsername}</span></p>
       {isRootAdmin ? (
-        <p className="text-xs text-zinc-500">The root admin account's username can't be changed.</p>
+        <p className="font-mono text-[11px] text-zinc-500">The root admin account's username can't be changed.</p>
       ) : (
         <>
-          <label className={label}>New username</label>
+          <label className={termLabel}>New username</label>
           <div className="flex gap-2">
             <input
               value={newUsername}
@@ -69,13 +72,13 @@ function UsernameSection({ authUsername }) {
               onKeyDown={e => e.key === 'Enter' && submit()}
               placeholder="New username"
               maxLength={20}
-              className={`${input} flex-1`}
+              className={`${termInput} flex-1`}
             />
-            <button onClick={submit} disabled={busy || !newUsername.trim()} className={`${btnConfirm} shrink-0`}>
+            <button onClick={submit} disabled={busy || !newUsername.trim()} className={`${termBtnGo} px-3 shrink-0`}>
               {busy ? 'Saving…' : 'Change username'}
             </button>
           </div>
-          <p className="text-xs mt-1.5 text-zinc-500">3–20 characters: letters, numbers and underscores.</p>
+          <p className={hint}>3–20 characters: letters, numbers and underscores.</p>
           <Status msg={msg} />
         </>
       )}
@@ -125,31 +128,31 @@ function EmailSection() {
   return (
     <Section title="Email" desc="Used for password resets. A new address only takes effect after you confirm it from that inbox.">
       <div className="flex flex-col gap-2 mb-5">
-        <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-zinc-900/60 border border-zinc-700 text-sm">
+        <div className={`${field} border-zinc-800`}>
           {me === null
-            ? <span className="text-zinc-500">Loading…</span>
+            ? <span className="font-mono text-[11px] text-zinc-500">loading…</span>
             : me.email
-              ? <><span className="flex-1 truncate text-zinc-200">{me.email}</span>{me.emailVerified && <span className="text-emerald-400 text-xs font-semibold shrink-0">Verified</span>}</>
-              : <span className="text-zinc-500 italic">No email set</span>}
+              ? <><span className="flex-1 truncate text-zinc-200">{me.email}</span>{me.emailVerified && <Badge tone="green">verified</Badge>}</>
+              : <span className="font-mono text-[11px] text-zinc-500">no email set</span>}
         </div>
         {me?.pendingEmail && (
-          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-zinc-900/60 border border-amber-700/50 text-sm">
+          <div className={`${field} border-amber-500/30`}>
             <span className="flex-1 truncate text-zinc-400">{me.pendingEmail}</span>
-            <span className="text-amber-400 text-xs font-semibold shrink-0">Awaiting confirmation</span>
+            <Badge tone="amber">awaiting confirmation</Badge>
           </div>
         )}
       </div>
-      <div className="flex flex-col gap-4 max-w-md">
+      <div className="flex flex-col gap-3 max-w-md">
         <div>
-          <label className={label}>New email</label>
-          <input type="email" value={form.email} onChange={set('email')} autoComplete="email" placeholder="you@example.com" className={input} />
+          <label className={termLabel}>New email</label>
+          <input type="email" value={form.email} onChange={set('email')} autoComplete="email" placeholder="you@example.com" className={termInput} />
         </div>
         <div>
-          <label className={label}>Current password</label>
-          <input type="password" value={form.password} onChange={set('password')} onKeyDown={e => e.key === 'Enter' && submit()} autoComplete="current-password" className={input} />
+          <label className={termLabel}>Current password</label>
+          <input type="password" value={form.password} onChange={set('password')} onKeyDown={e => e.key === 'Enter' && submit()} autoComplete="current-password" className={termInput} />
         </div>
         <div>
-          <button onClick={submit} disabled={!canSubmit} className={btnConfirm}>{busy ? 'Sending…' : 'Change email'}</button>
+          <button onClick={submit} disabled={!canSubmit} className={`${termBtnGo} px-3 py-1.5`}>{busy ? 'Sending…' : 'Change email'}</button>
         </div>
       </div>
       <Status msg={msg} />
@@ -186,22 +189,22 @@ function PasswordSection() {
 
   return (
     <Section title="Password" desc="Changing your password signs you out on all other devices.">
-      <div className="flex flex-col gap-4 max-w-md">
+      <div className="flex flex-col gap-3 max-w-md">
         <div>
-          <label className={label}>Current password</label>
-          <input type="password" value={form.current} onChange={set('current')} autoComplete="current-password" className={input} />
+          <label className={termLabel}>Current password</label>
+          <input type="password" value={form.current} onChange={set('current')} autoComplete="current-password" className={termInput} />
         </div>
         <div>
-          <label className={label}>New password</label>
-          <input type="password" value={form.next} onChange={set('next')} autoComplete="new-password" placeholder="At least 6 characters" className={input} />
+          <label className={termLabel}>New password</label>
+          <input type="password" value={form.next} onChange={set('next')} autoComplete="new-password" placeholder="At least 6 characters" className={termInput} />
         </div>
         <div>
-          <label className={label}>Confirm new password</label>
-          <input type="password" value={form.confirm} onChange={set('confirm')} onKeyDown={e => e.key === 'Enter' && submit()} autoComplete="new-password" className={input} />
-          {mismatch && <p className="text-xs mt-1.5 text-red-400">Passwords don't match.</p>}
+          <label className={termLabel}>Confirm new password</label>
+          <input type="password" value={form.confirm} onChange={set('confirm')} onKeyDown={e => e.key === 'Enter' && submit()} autoComplete="new-password" className={termInput} />
+          {mismatch && <p className="font-mono text-[11px] mt-1.5 text-red-400">passwords don't match</p>}
         </div>
         <div>
-          <button onClick={submit} disabled={!canSubmit} className={btnConfirm}>{busy ? 'Saving…' : 'Change password'}</button>
+          <button onClick={submit} disabled={!canSubmit} className={`${termBtnGo} px-3 py-1.5`}>{busy ? 'Saving…' : 'Change password'}</button>
         </div>
       </div>
       <Status msg={msg} />
@@ -211,9 +214,8 @@ function PasswordSection() {
 
 export default function SettingsPage({ authUsername }) {
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto p-6 bg-zinc-900 text-white">
-      <div className="max-w-3xl mx-auto w-full flex flex-col gap-6">
-        <h1 className="text-2xl font-bold">Settings</h1>
+    <div className="flex-1 min-h-0 overflow-y-auto px-6 py-8 text-white">
+      <div className="max-w-3xl mx-auto w-full flex flex-col gap-4">
         <UsernameSection authUsername={authUsername} />
         <EmailSection />
         <PasswordSection />

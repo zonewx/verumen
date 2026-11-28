@@ -103,7 +103,7 @@ export default function GlobalBar({ authUsername, onLogout, userRole, searchInpu
     const q = e.target.value;
     setSearch(q);
     clearTimeout(timerRef.current);
-    if (q.length < 2) { setResults([]); setSearching(false); return; }
+    if (q.trim().length < 1) { setResults([]); setSearching(false); return; }
     setSearching(true);
     timerRef.current = setTimeout(async () => {
       try {
@@ -193,7 +193,7 @@ export default function GlobalBar({ authUsername, onLogout, userRole, searchInpu
                 ))}
               </div>
             )}
-            {search.length >= 2 && !searching && results.length === 0 && (
+            {search.trim().length >= 1 && !searching && results.length === 0 && (
               <div className={`${panel} right-0 top-full w-80 px-3 py-2.5 font-mono text-[11px] text-zinc-500`}>no users match “{search}”</div>
             )}
           </div>

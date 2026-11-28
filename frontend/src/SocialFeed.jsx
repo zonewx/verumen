@@ -12,7 +12,7 @@ import { termBtn, termBtnGo, termBtnDanger, termInput, termCard, Dot, TermLoadin
 const postCard = `${termCard} p-4 transition-colors hover:border-zinc-700`;
 const monoMeta = 'font-mono text-[11px] text-zinc-500';
 // Post content starts under the username, to the right of the avatar (avatar 32px + 10px gap)
-const postBody = 'pl-[42px]';
+const postBody = 'pl-10.5';
 const monoLabel = 'font-mono text-[10px] uppercase tracking-[0.15em] text-zinc-500';
 const tooltip = 'absolute bottom-full left-0 mb-1.5 px-2 py-1 bg-zinc-950 border border-zinc-800 rounded-md shadow-xl opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-50 whitespace-nowrap';
 
@@ -457,7 +457,7 @@ export default function SocialFeed({ authUsername, onViewProfile }) {
 
   const searchUsers = async (q) => {
     setSearchQuery(q);
-    if (q.length < 2) { setSearchResults([]); return; }
+    if (q.trim().length < 1) { setSearchResults([]); return; }
     try {
       const users = await fetch('/api/users', { headers: h }).then(r => r.json());
       setSearchResults(users.filter(u =>

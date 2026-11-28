@@ -1,16 +1,35 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import apiCache from './apiCache';
 import { getToken } from './tokenStore';
-import { card } from './ui';
+import { useIsOnline } from './presence';
+import { IconX } from './icons';
+import { termBtn, termBtnGo, termBtnDanger, Panel, TermLoading } from './term';
 
-export default function FriendsPage({ authUsername }) {
+// Avatar with an optional online ring (green when online), same as the feed and profile pages
+function Avatar({ user, username, online }) {
+  const name = user?.username || username || '';
+  const ring = online === undefined ? '' : `ring-2 ${online ? 'ring-emerald-500' : 'ring-zinc-700'}`;
+  return (
+    <div className={`w-10 h-10 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center font-mono text-sm text-zinc-200 overflow-hidden shrink-0 ${ring}`}>
+      {user?.avatarBase64
+        ? <img src={user.avatarBase64} alt="" className="w-full h-full object-cover" />
+        : name[0]?.toUpperCase()}
+    </div>
+  );
+}
+
+const row = 'px-4 py-3 flex items-center gap-3';
+const empty = 'py-10 text-center font-mono text-xs text-zinc-500';
+
+export default function FriendsPage() {
   const [friends, setFriends] = useState(() => apiCache.get('/api/friends')?.friends || []);
   const [incoming, setIncoming] = useState(() => apiCache.get('/api/friends')?.incoming || []);
   const [outgoing, setOutgoing] = useState(() => apiCache.get('/api/friends')?.outgoing || []);
   const [loading, setLoading] = useState(!apiCache.has('/api/friends'));
   const [searchQuery, setSearchQuery] = useState('');
   const navigate = useNavigate();
+  const isOnline = useIsOnline();
 
   const h = { ...(getToken() ? { 'Authorization': `Bearer ${getToken()}` } : {}) };
 
@@ -44,128 +63,107 @@ export default function FriendsPage({ authUsername }) {
   }
 
   async function handleRemove(username) {
-    if (!confirm(`Remove ${username} from friends?`)) return;
+    if (!confirm(`Remove ${username} from your friends?`)) return;
     await fetch(`/api/friends/remove/${username}`, { method: 'POST', headers: h });
     loadFriends();
     window.dispatchEvent(new Event('friends-updated'));
   }
 
-  const textSecondary = 'text-zinc-400';
-  const divider = 'divide-zinc-700';
-
-  const filteredFriends = friends.filter(f =>
-    f.username.toLowerCase().includes(searchQuery.toLowerCase())
-  );
-
-  const Avatar = ({ user }) => (
-    <div className="w-12 h-12 rounded-full bg-zinc-600 flex items-center justify-center text-white font-bold overflow-hidden shrink-0">
-      {user.avatarBase64
-        ? <img src={user.avatarBase64} alt="" className="w-full h-full object-cover"/>
-        : user.username[0].toUpperCase()}
-    </div>
-  );
+  const goTo = username => e => { e.preventDefault(); navigate(`/user/${username}`); };
+  const filteredFriends = friends.filter(f => f.username.toLowerCase().includes(searchQuery.trim().toLowerCase()));
+  const onlineCount = friends.filter(f => isOnline(f)).length;
 
   return (
-    <div className={`flex-1 min-h-0 overflow-y-auto bg-zinc-900`}>
-      <div className="max-w-4xl mx-auto px-6 py-8">
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold mb-1">Friends</h1>
-          <p className={`text-sm ${textSecondary}`}>Manage your friend connections</p>
-        </div>
-
-        {/* Search */}
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={e => setSearchQuery(e.target.value)}
-          placeholder="Search friends..."
-          className={`w-full px-4 py-2 rounded-lg border mb-6 text-sm bg-zinc-800 border-zinc-700 text-white placeholder-zinc-500`}
-        />
+    <div className="flex-1 min-h-0 overflow-y-auto text-white">
+      <div className="max-w-3xl mx-auto px-6 py-8 flex flex-col gap-4">
 
         {loading ? (
-          <div className="flex items-center justify-center py-12">
-            <div className="w-8 h-8 border-4 border-zinc-400 border-t-transparent rounded-full animate-spin"/>
-          </div>
+          <TermLoading label="loading friends…" className="py-24" />
         ) : (
-          <div className="space-y-6">
-
+          <>
             {/* Incoming requests */}
             {incoming.length > 0 && (
-              <div>
-                <h2 className="text-xs font-semibold uppercase tracking-wide mb-3 text-red-400">
-                  Pending Requests ({incoming.length})
-                </h2>
-                <div className={`${card} divide-y ${divider}`}>
+              <Panel title="Requests" right={String(incoming.length)} flush>
+                <div className="divide-y divide-zinc-800/70">
                   {incoming.map(req => (
-                    <div key={req.username} className="p-4 flex items-center gap-4">
-                      <Avatar user={req} />
+                    <div key={req.username} className={row}>
+                      <a href={`/user/${req.username}`} onClick={goTo(req.username)}><Avatar user={req} /></a>
                       <div className="flex-1 min-w-0">
-                        <p className="font-semibold truncate">{req.username}</p>
-                        {req.bio && <p className={`text-sm truncate ${textSecondary}`}>{req.bio}</p>}
+                        <a href={`/user/${req.username}`} onClick={goTo(req.username)} className="block font-semibold text-sm truncate hover:text-white text-zinc-100">{req.username}</a>
+                        {req.bio && <p className="text-xs truncate text-zinc-500 mt-0.5">{req.bio}</p>}
                       </div>
-                      <div className="flex gap-2 shrink-0">
-                        <button onClick={() => handleAccept(req.username)} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-sm font-medium transition">Accept</button>
-                        <button onClick={() => handleDecline(req.username)} className={`px-3 py-1.5 rounded-lg text-sm font-medium transition bg-zinc-700 hover:bg-zinc-600`}>Decline</button>
+                      <div className="flex gap-1.5 shrink-0">
+                        <button onClick={() => handleAccept(req.username)} className={`${termBtnGo} px-3 py-1.5`}>Accept</button>
+                        <button onClick={() => handleDecline(req.username)} className={`${termBtn} px-2 py-1.5`} aria-label={`Decline ${req.username}`}><IconX size={12} /></button>
                       </div>
                     </div>
                   ))}
                 </div>
-              </div>
+              </Panel>
             )}
 
             {/* Sent requests */}
             {outgoing.length > 0 && (
-              <div>
-                <h2 className="text-xs font-semibold uppercase tracking-wide mb-3 text-blue-400">
-                  Sent Requests ({outgoing.length})
-                </h2>
-                <div className={`${card} divide-y ${divider}`}>
+              <Panel title="Sent requests" right={String(outgoing.length)} flush>
+                <div className="divide-y divide-zinc-800/70">
                   {outgoing.map(username => (
-                    <div key={username} className="p-4 flex items-center gap-4">
-                      <div className="w-12 h-12 rounded-full bg-zinc-600 flex items-center justify-center text-white font-bold shrink-0">
-                        {username[0].toUpperCase()}
-                      </div>
-                      <p className="flex-1 font-semibold">{username}</p>
-                      <span className={`text-sm ${textSecondary}`}>Pending...</span>
+                    <div key={username} className={row}>
+                      <a href={`/user/${username}`} onClick={goTo(username)}><Avatar username={username} /></a>
+                      <a href={`/user/${username}`} onClick={goTo(username)} className="flex-1 min-w-0 font-semibold text-sm truncate text-zinc-100 hover:text-white">{username}</a>
+                      <span className="font-mono text-[11px] text-sky-400 shrink-0">pending</span>
                     </div>
                   ))}
                 </div>
-              </div>
+              </Panel>
             )}
 
-            {/* Friends list */}
-            <div>
-              <h2 className="text-xs font-semibold uppercase tracking-wide mb-3 text-green-400">
-                Friends ({filteredFriends.length})
-              </h2>
+            {/* Friends list, with its own search in the header strip */}
+            <Panel
+              title="Friends"
+              right={<span className="tabular-nums">{onlineCount > 0 && <span className="text-emerald-400">{onlineCount} online · </span>}{friends.length}</span>}
+              flush
+            >
+              <div className="px-4 py-3 border-b border-zinc-800/90">
+                <div className="flex items-center gap-2 px-3 h-8 rounded-lg border bg-zinc-900/70 border-zinc-800 focus-within:border-emerald-500/40 focus-within:ring-2 focus-within:ring-emerald-500/10 transition">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-zinc-500 shrink-0" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={e => setSearchQuery(e.target.value)}
+                    onKeyDown={e => { if (e.key === 'Escape') { setSearchQuery(''); e.currentTarget.blur(); } }}
+                    placeholder="Search friends…"
+                    className="bg-transparent outline-none flex-1 min-w-0 font-mono text-xs text-white placeholder-zinc-600"
+                  />
+                  {searchQuery && <button type="button" onClick={() => setSearchQuery('')} className="text-zinc-500 hover:text-white transition shrink-0" aria-label="Clear search"><IconX size={12} /></button>}
+                </div>
+              </div>
+
               {filteredFriends.length > 0 ? (
-                <div className={`${card} divide-y ${divider}`}>
-                  {filteredFriends.map(friend => (
-                    <div key={friend.username} className="p-4 flex items-center gap-4">
-                      <a href={`/user/${friend.username}`} onClick={e => { e.preventDefault(); navigate(`/user/${friend.username}`); }}>
-                        <Avatar user={friend} />
-                      </a>
-                      <div className="flex-1 min-w-0">
-                        <a href={`/user/${friend.username}`} onClick={e => { e.preventDefault(); navigate(`/user/${friend.username}`); }} className="font-semibold hover:underline text-left truncate block">
-                          {friend.username}
-                        </a>
-                        {friend.bio && <p className={`text-sm truncate ${textSecondary}`}>{friend.bio}</p>}
+                <div className="divide-y divide-zinc-800/70">
+                  {filteredFriends.map(friend => {
+                    const online = isOnline(friend);
+                    return (
+                      <div key={friend.username} className={`${row} hover:bg-zinc-900/50 transition`}>
+                        <a href={`/user/${friend.username}`} onClick={goTo(friend.username)}><Avatar user={friend} online={online} /></a>
+                        <div className="flex-1 min-w-0">
+                          <a href={`/user/${friend.username}`} onClick={goTo(friend.username)} className="block font-semibold text-sm truncate text-zinc-100 hover:text-white">{friend.username}</a>
+                          {friend.bio
+                            ? <p className="text-xs truncate text-zinc-500 mt-0.5">{friend.bio}</p>
+                            : <p className={`font-mono text-[11px] mt-0.5 ${online ? 'text-emerald-400' : 'text-zinc-600'}`}>{online ? 'online' : 'offline'}</p>}
+                        </div>
+                        <div className="flex gap-1.5 shrink-0">
+                          <a href={`/user/${friend.username}`} onClick={goTo(friend.username)} className={`${termBtn} px-3 py-1.5`}>Profile</a>
+                          <button onClick={() => handleRemove(friend.username)} className={`${termBtnDanger} px-3 py-1.5`}>Remove</button>
+                        </div>
                       </div>
-                      <div className="flex gap-2 shrink-0">
-                        <a href={`/user/${friend.username}`} onClick={e => { e.preventDefault(); navigate(`/user/${friend.username}`); }} className="px-3 py-1.5 bg-zinc-600 hover:bg-zinc-500 text-white rounded-lg text-sm font-medium transition">View</a>
-                        <button onClick={() => handleRemove(friend.username)} className={`px-3 py-1.5 rounded-lg text-sm font-medium transition bg-zinc-700 hover:bg-red-900/40 hover:text-red-400`}>Remove</button>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
-                <div className={`${card} p-12 text-center`}>
-                  <p className={textSecondary}>{searchQuery ? 'No friends match your search' : 'No friends yet'}</p>
-                </div>
+                <p className={empty}>{searchQuery ? `no friends match “${searchQuery}”` : 'no friends yet · use the search in the top bar to find people'}</p>
               )}
-            </div>
-
-          </div>
+            </Panel>
+          </>
         )}
       </div>
     </div>

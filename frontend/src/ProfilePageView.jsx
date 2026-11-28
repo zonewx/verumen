@@ -657,7 +657,7 @@ function ActivityItem({ activity, isOwn, onDelete, onSaveEdit, profileAvatar }) 
             )
           )}
         </div>
-        <div className="pl-[42px]">
+        <div className="pl-10.5">
         {activity.skinName && <p className={`font-semibold text-sm mb-1 ${skinNameColor(activity.skinName)}`}>{activity.skinName}</p>}
         {editing ? (
           <div className="mt-1">

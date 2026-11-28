@@ -33,13 +33,18 @@ function noise3(x, y, z) {
 }
 const field = (x, y, t) => noise3(x, y, t) * 0.65 + noise3(x * 2.1 + 17, y * 2.1 + 31, t * 1.6) * 0.35;
 
-export default function AsciiField() {
+// Options (defaults = the login backdrop): fps caps the frame rate, intensity scales the characters' brightness,
+// reactive turns the cursor lift on/off.
+export default function AsciiField({ fps = FPS, intensity = 1, reactive = true }) {
   const ref = useRef(null);
 
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
+    // No 2D canvas (very old browser, blocked canvas, GPU failure): draw nothing, so the page's own
+    // background (#0e0e10 in the app) shows instead of the error crashing the page
+    if (!ctx) return;
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     let W = 0, H = 0, cols = 0, rows = 0, raf = 0, lastDraw = -1e9;
     // Cursor reveal: a gentle lift around the pointer. It fades out while the pointer is over the login card
@@ -87,7 +92,7 @@ export default function AsciiField() {
         const b = buckets[i];
         if (!b.length) continue;
         // Denser characters are also brighter, which gives the field its depth
-        const a = 0.12 + (i / (RAMP.length - 1)) * 0.5;
+        const a = (0.12 + (i / (RAMP.length - 1)) * 0.5) * intensity;
         ctx.fillStyle = `rgba(212,212,216,${a})`; // zinc-300
         const ch = RAMP[i];
         for (let k = 0; k < b.length; k += 2) ctx.fillText(ch, b[k], b[k + 1]);
@@ -95,7 +100,7 @@ export default function AsciiField() {
     };
 
     const frame = ts => {
-      if (ts - lastDraw >= 1000 / FPS) { lastDraw = ts; draw(ts); }
+      if (ts - lastDraw >= 1000 / fps) { lastDraw = ts; draw(ts); }
       raf = requestAnimationFrame(frame);
     };
     const onMove = e => {
@@ -111,8 +116,10 @@ export default function AsciiField() {
     if (reduceMotion) {
       draw(0);
     } else {
-      window.addEventListener('pointermove', onMove);
-      document.addEventListener('pointerleave', onLeave);
+      if (reactive) {
+        window.addEventListener('pointermove', onMove);
+        document.addEventListener('pointerleave', onLeave);
+      }
       raf = requestAnimationFrame(frame);
     }
     return () => {
@@ -121,7 +128,7 @@ export default function AsciiField() {
       window.removeEventListener('pointermove', onMove);
       document.removeEventListener('pointerleave', onLeave);
     };
-  }, []);
+  }, [fps, intensity, reactive]);
 
   return <canvas ref={ref} className="absolute inset-0 w-full h-full" />;
 }

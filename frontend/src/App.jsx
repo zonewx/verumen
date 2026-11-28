@@ -7,7 +7,7 @@ import apiCache from './apiCache';
 import { getToken, setToken, clearToken } from './tokenStore';
 import { flash } from './flash';
 import { startPresence, stopPresence } from './presence';
-import AuthBackdrop from './AuthBackdrop';
+import AuthBackdrop, { AppBackdrop } from './AuthBackdrop';
 
 const CSSkins = lazy(() => import('./CSSkins'));
 const ProfilePageView = lazy(() => import('./ProfilePageView'));
@@ -42,8 +42,9 @@ function AuthCard({ center = false, children }) {
 }
 
 function PageShell({ title, children }) {
+  // No background here: the shared AppBackdrop (rendered once, behind every page) shows through
   return (
-    <div className="flex flex-col h-screen bg-zinc-900 text-white overflow-hidden" style={{ paddingTop: TOPBAR_H }}>
+    <div className="flex flex-col h-screen text-white overflow-hidden" style={{ paddingTop: TOPBAR_H }}>
       {title && <div className={`px-8 py-3 border-b shrink-0 border-zinc-700 bg-zinc-900`}><h1 className="text-base font-bold">{title}</h1></div>}
       {children}
     </div>
@@ -451,7 +452,7 @@ export default function App() {
 
   // ── Auth screens ────────────────────────────────────────────────────────────
   if (authStatus === 'loading') return (
-    <div className="fixed inset-0 bg-zinc-900">
+    <div className="fixed inset-0 bg-[#0e0e10]">
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
         <div className="w-8 h-8 border-4 border-zinc-400 border-t-transparent rounded-full animate-spin"/>
       </div>
@@ -713,10 +714,13 @@ export default function App() {
   return (
     <div className="fixed inset-0 flex overflow-hidden">
       
+      {/* Dimmed, slow ASCII field behind every logged-in page (one instance, so it never restarts on navigation) */}
+      <AppBackdrop />
+
       {/* GlobalBar rendered once here so it never remounts on navigation */}
       <GlobalBar authUsername={authUsername} onLogout={handleLogout} userRole={userRole} searchInputRef={globalSearchRef} />
 
-      {/* Main content area */}
+      {/* Main content area. No z-index here: dialogs inside it (z-60) must still cover the top bar (z-50). */}
       <div className="flex-1 overflow-hidden">
         <Suspense fallback={null}>
         <Routes>

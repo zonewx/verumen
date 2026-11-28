@@ -13,7 +13,7 @@ export const termInput = 'w-full px-3 py-2 rounded-lg border text-sm outline-non
 // Hides the browser's number spinner, which renders as a bright white box on dark inputs
 export const noSpinner = '[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none';
 
-export const termCard = 'rounded-xl border border-zinc-800/90 bg-zinc-950/70 shadow-xl shadow-black/30';
+export const termCard = 'rounded-xl border border-zinc-800/90 bg-zinc-950/70 backdrop-blur-sm shadow-xl shadow-black/30';
 export const termLabel = 'block font-mono text-[10px] uppercase tracking-[0.15em] text-zinc-500 mb-1.5';
 export const termStrip = 'flex items-center justify-between gap-3 px-4 h-9 border-b border-zinc-800/90 font-mono text-[10px] uppercase tracking-[0.2em] select-none';
 
