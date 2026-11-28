@@ -2,7 +2,12 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import apiCache from './apiCache';
 import { getToken } from './tokenStore';
-import { card } from './ui';
+import { termBtn, termBtnGo, termBtnDanger, termInput, termCard, Dot, TermLoading, Badge, Panel } from './term';
+
+// Terminal design helpers for this page
+const monoMeta = 'font-mono text-[11px] text-zinc-500';
+const menuPanel = 'rounded-lg border border-zinc-800 bg-zinc-950 shadow-2xl shadow-black/60 overflow-hidden';
+const menuItem = 'w-full flex items-center gap-2 px-3 py-1.5 font-mono text-[11px] text-left whitespace-nowrap transition';
 import { flash } from './flash';
 import { useIsOnline, isRealtimeLive } from './presence';
 
@@ -17,18 +22,22 @@ const withVanilla = n => (n && n.includes('★') && !n.includes('|')) ? `${n} | 
 // `thick`: the large profile avatar keeps its thick frame, which also takes the online colour.
 function AvatarDisplay({ src, username, size = 'w-24 h-24', textSize = 'text-4xl', online, thick = false }) {
   const width = thick || online === undefined ? 'border-4' : 'border-2';
-  const color = online ? 'border-emerald-500' : 'border-zinc-600';
+  const color = online ? 'border-emerald-500' : 'border-zinc-700';
   const border = `${width} ${color}`;
   if (src) return <img src={src} alt={username} className={`${size} rounded-full object-cover ${border}`} />;
   const initial = username?.[0]?.toUpperCase() || '?';
-  return <div className={`${size} rounded-full bg-zinc-600 flex items-center justify-center ${textSize} font-bold text-white ${border}`}>{initial}</div>;
+  return <div className={`${size} rounded-full bg-zinc-800 flex items-center justify-center ${textSize} font-mono text-zinc-300 ${border}`}>{initial}</div>;
 }
+
+// The Steam level is still fetched and stored (steamLevel on the profile), just not shown on profiles.
+// Set to true to bring the level badge back.
+const SHOW_STEAM_LEVEL = false;
 
 // Get Steam level badge colors based on level tier
 function getSteamLevelColors(level) {
   // Calculate tier based on tens digit: level 550 = tier 5 (blue), level 15 = tier 1 (red)
   const tier = Math.floor(level / 10) % 10;
-  
+
   const colorMap = {
     0: { from: '#5e5e5e', to: '#434343' },     // 0-9, 100s: Gray
     1: { from: '#c23030', to: '#8b2222' },     // 10s: Red
@@ -41,7 +50,7 @@ function getSteamLevelColors(level) {
     8: { from: '#8b2e3a', to: '#5c1f27' },     // 80s: Dark wine-red
     9: { from: '#a0826d', to: '#6b5744' },     // 90s: Brown
   };
-  
+
   return colorMap[tier] || colorMap[0];
 }
 
@@ -89,7 +98,7 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
   }, [targetUser, authUsername]);
 
   async function friendAction(action) {
-    if (action === 'remove' && relation === 'friends' && !confirm(`Unfriend ${targetUser}?`)) return;
+    if (action === 'remove' && relation === 'friends' && !confirm(`Remove ${targetUser} from your friends?`)) return;
     const token = getToken();
     if (!token) return;
     setRelationBusy(true);
@@ -103,7 +112,7 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
         flash(accepted ? `✓ You and ${targetUser} are now friends` : `✓ Friend request sent to ${targetUser}`);
       } else if (action === 'accept') { setRelation('friends'); flash(`✓ You and ${targetUser} are now friends`); }
       else if (action === 'decline') { setRelation('none'); flash('Friend request declined'); }
-      else { setRelation('none'); flash(relation === 'outgoing' ? 'Friend request cancelled' : `Unfriended ${targetUser}`); }
+      else { setRelation('none'); flash(relation === 'outgoing' ? 'Friend request cancelled' : `✓ Removed ${targetUser} from friends`); }
       loadFriends();
       refreshRelation(); // keeps the cached /api/friends in sync with the action just taken
       window.dispatchEvent(new Event('friends-updated'));
@@ -261,7 +270,7 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
   if (!profile) {
     return (
       <div className="flex-1 flex items-center justify-center">
-        <div className="w-6 h-6 border-2 border-zinc-400 border-t-transparent rounded-full animate-spin"/>
+        <TermLoading label="loading profile…" className="py-24" />
       </div>
     );
   }
@@ -270,8 +279,8 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
     return (
       <div className="flex-1 flex items-center justify-center min-h-[60vh]">
         <div className="text-center">
-          <p className="text-5xl font-bold text-zinc-600 mb-3">404</p>
-          <p className="text-zinc-400 text-sm">This user doesn't exist.</p>
+          <p className="font-mono text-5xl text-zinc-700 mb-3 tracking-widest">404</p>
+          <p className="font-mono text-xs text-zinc-500">user not found</p>
         </div>
       </div>
     );
@@ -280,16 +289,19 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
   if (profile.isPrivate) {
     return (
       <div className="flex-1 flex items-center justify-center min-h-[60vh]">
-        <div className="bg-zinc-800 border border-zinc-700 rounded-2xl p-8 flex items-center gap-6 max-w-lg w-full mx-6 shadow-2xl">
+        <div className={`${termCard} p-8 flex items-center gap-6 max-w-lg w-full mx-6`}>
           <div className="shrink-0">
             {profile.avatarBase64
-              ? <img src={profile.avatarBase64} alt={profile.username} className="w-24 h-24 rounded-full object-cover border-4 border-zinc-600" />
-              : <div className="w-24 h-24 rounded-full bg-zinc-700 border-4 border-zinc-600 flex items-center justify-center text-4xl font-bold text-zinc-400">{profile.username?.[0]?.toUpperCase() || '?'}</div>
+              ? <img src={profile.avatarBase64} alt={profile.username} className="w-24 h-24 rounded-full object-cover border-4 border-zinc-700" />
+              : <div className="w-24 h-24 rounded-full bg-zinc-800 border-4 border-zinc-700 flex items-center justify-center text-4xl font-mono text-zinc-400">{profile.username?.[0]?.toUpperCase() || '?'}</div>
             }
           </div>
           <div>
-            <h2 className="text-2xl font-bold text-white mb-1">{profile.username}</h2>
-            <p className="text-zinc-400 text-sm">This profile is private.</p>
+            <h2 className="text-2xl font-semibold text-white mb-1.5">{profile.username}</h2>
+            <p className="flex items-center gap-2 font-mono text-xs text-zinc-500">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              this profile is private
+            </p>
           </div>
         </div>
       </div>
@@ -300,10 +312,15 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
   return (
     <div className="flex-1 min-h-0 overflow-y-auto">
       <div className="max-w-5xl mx-auto px-6 py-6">
-        
+
         {/* Profile Header - Horizontal Steam-Style Layout */}
-        <div className={`${card} p-8 mb-4`}>
-          <div className="flex items-start gap-8">
+        {/* No overflow-hidden here: the More menu has to float outside the card */}
+        <div className={`${termCard} relative z-10 mb-4`}>
+          <header className="flex items-center justify-between gap-3 px-4 h-9 border-b border-zinc-800/90 font-mono text-[10px] uppercase tracking-[0.2em] select-none">
+            <span className="flex items-center gap-2 text-zinc-300"><Dot />Profile</span>
+            <span className="normal-case tracking-normal text-[11px] text-zinc-500">Member since {formatDate(profile.createdAt)}</span>
+          </header>
+          <div className="flex items-start gap-8 p-6">
             {/* Avatar */}
             <div className="shrink-0">
               {/* Online ring for logged-in viewers: live presence, else the heartbeat flag from the cached friends list */}
@@ -317,27 +334,24 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
             {/* User Info */}
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-3 mb-2">
-                <img src={`https://flagcdn.com/${profile.country || 'se'}.svg`} alt={profile.country || 'se'} className="w-8 h-6" />
-                <h2 className="text-4xl font-bold">{targetUser}</h2>
+                <img src={`https://flagcdn.com/${profile.country || 'se'}.svg`} alt={profile.country || 'se'} className="w-7 h-5 rounded-sm" />
+                <h2 className="text-3xl font-semibold tracking-tight">{targetUser}</h2>
+                {(profile.role === 'admin' || profile.role === 'moderator') && <Badge tone={profile.role === 'admin' ? 'red' : 'blue'}>{profile.role}</Badge>}
               </div>
-              
-              <p className={`text-sm mb-4 text-zinc-400`}>
-                Member since {formatDate(profile.createdAt)}
-              </p>
 
-              {profile.bio && (
-                <p className={`text-base mb-4 text-zinc-300`}>{profile.bio}</p>
-              )}
+              {profile.bio
+                ? <p className="text-sm leading-relaxed mt-3 text-zinc-300 whitespace-pre-wrap break-words">{profile.bio}</p>
+                : <p className={`${monoMeta} mt-3`}>no bio</p>}
 
               </div>
 
             {/* Right Side: Level Badge + action buttons */}
             <div className="flex flex-col items-end justify-between self-stretch shrink-0">
-              {profile.steamLevel > 0 && (() => {
+              {SHOW_STEAM_LEVEL && profile.steamLevel > 0 && (() => {
                 const colors = getSteamLevelColors(profile.steamLevel);
                 return (
                   <div className="flex flex-col items-center gap-1.5">
-                    <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-300">Level</span>
+                    <span className="font-mono text-[9px] uppercase tracking-[0.2em] text-zinc-500">Level</span>
                     <div
                       className="w-12 h-12 rounded-full flex items-center justify-center"
                       style={{
@@ -345,7 +359,7 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
                         boxShadow: `0 0 16px ${colors.from}70, 0 0 5px ${colors.from}40`,
                       }}
                     >
-                      <span className="font-bold text-base tracking-tight text-white drop-shadow">{profile.steamLevel}</span>
+                      <span className="font-mono font-bold text-base text-white drop-shadow">{profile.steamLevel}</span>
                     </div>
                   </div>
                 );
@@ -357,15 +371,15 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
                       href={`https://steamcommunity.com/profiles/${profile.steamId}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-zinc-700 hover:bg-zinc-600 border border-zinc-600 text-zinc-300 hover:text-white"
+                      className={`${termBtn} px-3 py-1.5`}
                     >
-                      Steam profile
+                      Steam profile ↗
                     </a>
                   )}
                   {relation && (() => {
-                    const base = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition border disabled:opacity-50';
-                    const grey = 'bg-zinc-700 hover:bg-zinc-600 border-zinc-600 text-zinc-200';
-                    const green = 'bg-emerald-600 hover:bg-emerald-500 border-emerald-500/40 text-white';
+                    const base = 'px-3 py-1.5';
+                    const grey = termBtn;
+                    const green = termBtnGo;
                     if (relation === 'none') return <button disabled={relationBusy} onClick={() => friendAction('request')} className={`${base} ${green}`}>Add friend</button>;
                     if (relation === 'incoming') return (<>
                       <button disabled={relationBusy} onClick={() => friendAction('accept')} className={`${base} ${green}`}>Accept request</button>
@@ -375,15 +389,15 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
                     return (
                       <div ref={friendMenuRef} className="relative">
                         <button disabled={relationBusy} onClick={() => setFriendMenuOpen(o => !o)} aria-haspopup="menu" aria-expanded={friendMenuOpen}
-                          className={`${base} ${grey} ${friendMenuOpen ? 'bg-zinc-600' : ''}`}>
+                          className={`${base} ${grey} ${friendMenuOpen ? 'border-zinc-600 text-white' : ''}`}>
                           More
                           <svg className={`w-3 h-3 transition-transform ${friendMenuOpen ? 'rotate-180' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
                         </button>
                         {friendMenuOpen && (
-                          <div role="menu" className="absolute right-0 top-full mt-2 w-max min-w-36 rounded-xl border border-zinc-700 bg-zinc-900 shadow-2xl shadow-black/40 p-1.5 z-30">
+                          <div role="menu" className={`absolute right-0 top-full mt-1.5 w-max min-w-32 z-30 ${menuPanel}`}>
                             <button role="menuitem" onClick={() => { setFriendMenuOpen(false); friendAction('remove'); }}
-                              className="w-full px-3 py-2 rounded-lg text-sm text-left whitespace-nowrap text-red-400 hover:bg-red-500/10 transition">
-                              Unfriend
+                              className={`${menuItem} text-red-400 hover:bg-red-500/10`}>
+                              Remove friend
                             </button>
                           </div>
                         )}
@@ -394,7 +408,7 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
                     <a
                       href={`/user/${targetUser}/edit`}
                       onClick={e => { e.preventDefault(); navigate(`/user/${targetUser}/edit`); }}
-                      className="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-zinc-700 hover:bg-zinc-600 border border-zinc-600 text-zinc-300 hover:text-white"
+                      className={`${termBtn} px-3 py-1.5`}
                     >
                       Edit profile
                     </a>
@@ -403,20 +417,36 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
               )}
             </div>
           </div>
+
         </div>
 
-        {/* Two-column layout: tab content (left) + right sidebar (tabs + friends) */}
+        {/* Two-column layout: tab content (left) + friends sidebar (right) */}
         <div className="flex gap-4 items-start">
 
           {/* Left: Tab Content only */}
           <div className="flex-1 min-w-0">
 
+            {/* Tabs: their own panel above the content, as wide as the content column */}
+            <nav className={`${termCard} flex overflow-hidden mb-4`} aria-label="Profile sections">
+              {[
+                { id: 'activity', label: 'Recent Activity' },
+                { id: 'cs-trades', label: 'Current Holdings' },
+              ].map(t => {
+                const active = activeTab === t.id;
+                return (
+                  <button key={t.id} onClick={() => setActiveTab(t.id)} aria-current={active ? 'page' : undefined}
+                    className={`relative flex-1 h-11 font-mono text-[11px] uppercase tracking-[0.18em] transition ${active ? 'text-emerald-200 bg-emerald-500/5' : 'text-zinc-500 hover:text-zinc-200 hover:bg-zinc-900/50'}`}>
+                    {t.label}
+                    {active && <span className="absolute left-1/2 -translate-x-1/2 bottom-0 w-16 h-0.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.9)]" aria-hidden="true" />}
+                  </button>
+                );
+              })}
+            </nav>
+
             {/* Recent Activity Tab */}
             {activeTab === 'activity' && (
               loadingActivity ? (
-                <div className="flex items-center justify-center py-12">
-                  <div className="w-6 h-6 border-2 border-zinc-400 border-t-transparent rounded-full animate-spin"/>
-                </div>
+                <div className={termCard}><TermLoading label="loading activity…" className="py-12" /></div>
               ) : userActivity.length > 0 ? (
                 <div className="flex flex-col gap-3">
                   {userActivity.map(activity => (
@@ -424,34 +454,32 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
                   ))}
                 </div>
               ) : (
-                <p className="text-center py-10 text-sm text-zinc-400">No recent activity</p>
+                <div className={`${termCard} py-12 text-center font-mono text-xs text-zinc-500`}>no recent activity</div>
               )
             )}
 
             {/* Current Holdings Tab */}
             {activeTab === 'cs-trades' && (
-              <div className={`${card} overflow-hidden`}>
+              <div className={`${termCard} overflow-hidden`}>
                 {!profile.publicCsTrades && !isOwnProfile ? (
-                  <p className="text-center py-10 text-sm text-zinc-400">Holdings are private</p>
+                  <p className="text-center py-12 font-mono text-xs text-zinc-500">holdings are private</p>
                 ) : loadingCsTrades ? (
-                  <div className="flex items-center justify-center py-12">
-                    <div className="w-6 h-6 border-2 border-zinc-400 border-t-transparent rounded-full animate-spin"/>
-                  </div>
+                  <TermLoading label="loading holdings…" className="py-12" />
                 ) : (() => {
                   // Owners see hidden items in place (dimmed); everyone else never receives them
                   const rows = (csTrades || []).filter(t => !t.sold && (isOwnProfile || !t.hiddenFromProfile));
-                  if (!rows.length) return <p className="text-center py-10 text-sm text-zinc-400">No current holdings</p>;
+                  if (!rows.length) return <p className="text-center py-12 font-mono text-xs text-zinc-500">no current holdings</p>;
                   return (
-                    <div className="divide-y divide-zinc-700/40">
+                    <div className="divide-y divide-zinc-800/70">
                       {rows.map(t => {
                         const hidden = !!t.hiddenFromProfile;
                         return (
-                          <div key={t.id} className="flex items-center gap-3 px-4 py-3">
+                          <div key={t.id} className="flex items-center gap-3 px-4 py-2.5 hover:bg-zinc-900/50 transition">
                             <div className={`flex items-center gap-3 flex-1 min-w-0 ${hidden ? 'opacity-40' : ''}`}>
                               {t.iconUrl
                                 ? <img src={t.iconUrl} alt="" className="w-10 h-10 object-contain shrink-0"/>
-                                : <div className="w-10 h-10 shrink-0 rounded bg-zinc-700/50 flex items-center justify-center">
-                                    <svg className="w-5 h-5 text-zinc-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z"/></svg>
+                                : <div className="w-10 h-10 shrink-0 rounded-md border border-zinc-800 bg-zinc-900/60 flex items-center justify-center">
+                                    <svg className="w-5 h-5 text-zinc-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z"/></svg>
                                   </div>
                               }
                               {/* Name (includes wear) + purchase date */}
@@ -459,12 +487,12 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
                                 <p className={`text-sm font-semibold truncate ${t.hasStar ? 'text-violet-300' : t.skinName?.includes('StatTrak') ? 'text-orange-400' : 'text-white'}`}>
                                   {withVanilla(t.skinName)}
                                 </p>
-                                {t.purchaseDate && <p className="text-xs text-zinc-400 mt-0.5">{t.purchaseDate}</p>}
+                                {t.purchaseDate && <p className={`${monoMeta} mt-0.5`}>{t.purchaseDate}</p>}
                               </div>
                             </div>
 
                             {hidden && (
-                              <span className="flex items-center gap-1 text-xs text-zinc-500 shrink-0" title="Only you can see this item">
+                              <span className="flex items-center gap-1 font-mono text-[11px] text-zinc-500 shrink-0" title="Only you can see this item">
                                 <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}><path strokeLinecap="round" strokeLinejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88"/></svg>
                                 Hidden
                               </span>
@@ -473,8 +501,8 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
                             {/* View — opens the full trade page */}
                             {t.shareToken && (
                               <a href={`/trade/${t.shareToken}`} target="_blank" rel="noopener noreferrer"
-                                className="text-xs px-2 py-1 rounded bg-zinc-700 text-zinc-300 hover:bg-zinc-600 transition shrink-0">
-                                View
+                                className={termBtn}>
+                                View ↗
                               </a>
                             )}
 
@@ -488,7 +516,7 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
                                   const r = e.currentTarget.getBoundingClientRect();
                                   setRowMenu({ id: t.id, hidden, top: r.bottom + 4, right: window.innerWidth - r.right });
                                 }}
-                                className={`p-1.5 rounded transition shrink-0 ${rowMenu?.id === t.id ? 'bg-zinc-700 text-white' : 'text-zinc-400 hover:text-white hover:bg-zinc-700'}`}
+                                className={`p-1.5 rounded-md transition shrink-0 ${rowMenu?.id === t.id ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white hover:bg-zinc-800'}`}
                               >
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
                               </button>
@@ -502,10 +530,10 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
                 {rowMenu && (
                   <div role="menu" onClick={e => e.stopPropagation()}
                     style={{ position: 'fixed', top: rowMenu.top, right: rowMenu.right, zIndex: 60 }}
-                    className="w-max rounded-xl border border-zinc-700 bg-zinc-900 shadow-2xl shadow-black/40 p-1.5">
+                    className={`w-max ${menuPanel}`}>
                     <button role="menuitem"
                       onClick={() => { toggleHideFromProfile(rowMenu.id, rowMenu.hidden); setRowMenu(null); }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-left whitespace-nowrap text-zinc-300 hover:bg-zinc-800 hover:text-white transition">
+                      className={`${menuItem} text-zinc-300 hover:bg-zinc-900 hover:text-white`}>
                       {rowMenu.hidden ? 'Display on profile' : 'Do not display'}
                     </button>
                   </div>
@@ -516,40 +544,21 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
 
           </div>{/* end left column */}
 
-          {/* Right: Vertical Tab Nav + Friends Sidebar */}
+          {/* Right: Friends sidebar */}
           <div className="w-72 shrink-0 flex flex-col gap-4">
 
-            {/* Vertical Tab Navigation */}
-            <div className={`${card} p-2`}>
-              {[
-                { id: 'activity', label: 'Recent Activity' },
-                { id: 'cs-trades', label: 'Current Holdings' },
-              ].map(t => (
-                <button key={t.id} onClick={() => setActiveTab(t.id)}
-                  className={`w-full text-left px-3 py-2.5 text-sm font-semibold rounded-lg transition ${
-                    activeTab === t.id ? 'bg-zinc-700 text-white' : 'text-zinc-400 hover:text-zinc-300 hover:bg-zinc-700/50'
-                  }`}
-                >{t.label}</button>
-              ))}
-            </div>
-
             {/* Friends Card */}
-            <div className={`${card} p-4`}>
-              <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-3">
-                Friends {friends.length > 0 && <span className="normal-case font-normal">({friends.length})</span>}
-              </p>
+            <Panel title="Friends" right={friends.length > 0 ? String(friends.length) : null} flush>
               {loadingFriends ? (
-                <div className="flex items-center justify-center py-8">
-                  <div className="w-5 h-5 border-2 border-zinc-400 border-t-transparent rounded-full animate-spin"/>
-                </div>
+                <TermLoading label="loading…" className="py-8" />
               ) : friends.length > 0 ? (
-                <div className="flex flex-col gap-1">
+                <div className="flex flex-col divide-y divide-zinc-800/70">
                   {friends.map(friend => (
                     <a
                       key={friend.username}
                       href={`/user/${friend.username}`}
                       onClick={e => { e.preventDefault(); navigate(`/user/${friend.username}`); }}
-                      className="flex items-center gap-3 p-2 rounded-lg hover:bg-zinc-700/50 transition"
+                      className="flex items-center gap-3 px-4 py-2 hover:bg-zinc-900/60 transition"
                     >
                       <AvatarDisplay src={friend.avatarBase64} username={friend.username} size="w-8 h-8" textSize="text-sm" online={isOnline(friend)} />
                       <div className="flex-1 min-w-0">
@@ -559,9 +568,9 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
                   ))}
                 </div>
               ) : (
-                <p className="text-center py-6 text-sm text-zinc-400">No friends yet</p>
+                <p className="text-center py-6 font-mono text-[11px] text-zinc-500">no friends yet</p>
               )}
-            </div>
+            </Panel>
           </div>
 
         </div>{/* end two-column layout */}
@@ -611,11 +620,11 @@ function ActivityItem({ activity, isOwn, onDelete, onSaveEdit, profileAvatar }) 
 
   if (activity.type === 'skin_screenshot') {
     return (
-      <div className="bg-zinc-800/80 border border-zinc-700/60 rounded-2xl p-4">
+      <div className={`${termCard} p-4`}>
         {/* Header — avatar, username, timestamp + menu */}
-        <div className="flex items-center gap-2.5 mb-3">
+        <div className="flex items-center gap-2.5 mb-1.5">
           <button onClick={() => navigate(`/user/${activity.username}`)} className="shrink-0">
-            <div className="w-8 h-8 rounded-full bg-zinc-700 flex items-center justify-center text-white font-bold text-xs overflow-hidden shrink-0">
+            <div className="w-8 h-8 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center text-zinc-200 font-mono text-xs overflow-hidden shrink-0">
               {profileAvatar
                 ? <img src={profileAvatar} alt={activity.username} className="w-full h-full object-cover" />
                 : activity.username?.[0]?.toUpperCase()}
@@ -624,55 +633,59 @@ function ActivityItem({ activity, isOwn, onDelete, onSaveEdit, profileAvatar }) 
           <div className="flex-1 min-w-0">
             <button onClick={() => navigate(`/user/${activity.username}`)} className="font-semibold text-sm text-zinc-100 hover:underline">{activity.username}</button>
           </div>
-          {activity.editedAt && <span className="text-xs text-zinc-600 shrink-0" title={`Edited ${new Date(activity.editedAt).toLocaleString()}`}>(Edited)</span>}
-          <span className="text-xs text-zinc-500 shrink-0">{formatActivityTime(activity.created_at)}</span>
+          {activity.editedAt && <span className={`${monoMeta} shrink-0 text-zinc-600`} title={`Edited ${new Date(activity.editedAt).toLocaleString()}`}>(Edited)</span>}
+          <span className={`${monoMeta} shrink-0`}>{formatActivityTime(activity.created_at)}</span>
           {isOwn && (
             confirming ? (
               <div className="flex items-center gap-1.5 shrink-0">
-                <span className="text-xs text-zinc-400">Delete?</span>
-                <button onClick={() => onDelete(activity.id)} className="text-[11px] font-semibold px-2 py-0.5 rounded-lg bg-red-500/20 text-red-400 hover:bg-red-500/40 transition">Yes</button>
-                <button onClick={() => setConfirming(false)} className="text-[11px] font-semibold px-2 py-0.5 rounded-lg bg-zinc-700 text-zinc-300 hover:bg-zinc-600 transition">No</button>
+                <span className={monoMeta}>delete?</span>
+                <button onClick={() => onDelete(activity.id)} className={`${termBtnDanger} px-2 py-0.5`}>Yes</button>
+                <button onClick={() => setConfirming(false)} className={`${termBtn} px-2 py-0.5`}>No</button>
               </div>
             ) : (
               <div ref={menuRef} className="relative shrink-0">
-                <button onClick={() => setMenuOpen(v => !v)} className="text-zinc-500 hover:text-zinc-300 transition p-1.5 rounded-lg hover:bg-zinc-700/50">
+                <button onClick={() => setMenuOpen(v => !v)} className="text-zinc-500 hover:text-zinc-200 transition p-1.5 rounded-md hover:bg-zinc-800" aria-label="Post options">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
                 </button>
                 {menuOpen && (
-                  <div className="absolute right-0 top-full mt-1 z-20 bg-zinc-800 border border-zinc-700 rounded-xl shadow-xl overflow-hidden min-w-[120px]">
-                    <button onClick={() => { setMenuOpen(false); setEditing(true); }} className="w-full flex items-center gap-2 px-3 py-2 text-sm text-zinc-200 hover:bg-zinc-700/60 transition text-left">Edit</button>
-                    <button onClick={() => { setMenuOpen(false); setConfirming(true); }} className="w-full flex items-center gap-2 px-3 py-2 text-sm text-red-400 hover:bg-red-400/10 transition text-left">Delete</button>
+                  <div className={`absolute right-0 top-full mt-1 z-20 min-w-[110px] ${menuPanel}`}>
+                    <button onClick={() => { setMenuOpen(false); setEditing(true); }} className={`${menuItem} text-zinc-300 hover:bg-zinc-900 hover:text-white border-b border-zinc-800/70`}>Edit</button>
+                    <button onClick={() => { setMenuOpen(false); setConfirming(true); }} className={`${menuItem} text-red-400 hover:bg-red-500/10`}>Delete</button>
                   </div>
                 )}
               </div>
             )
           )}
         </div>
-        {activity.skinName && <p className={`font-semibold text-sm mb-2 ${skinNameColor(activity.skinName)}`}>{activity.skinName}</p>}
+        <div className="pl-[42px]">
+        {activity.skinName && <p className={`font-semibold text-sm mb-1 ${skinNameColor(activity.skinName)}`}>{activity.skinName}</p>}
         {editing ? (
-          <div className="mb-3">
+          <div className="mt-1">
             <textarea
               value={editCaption}
               onChange={e => setEditCaption(e.target.value)}
               maxLength={500}
               rows={2}
-              className="w-full px-3 py-2 rounded-xl border text-sm outline-none bg-zinc-900/60 border-zinc-700 text-zinc-100 placeholder-zinc-600 focus:border-zinc-500 transition resize-none"
+              className={`${termInput} resize-none`}
             />
             <div className="flex gap-2 mt-2">
               <button
                 onClick={async () => { setSaving(true); await onSaveEdit(activity.id, editCaption); setSaving(false); setEditing(false); }}
                 disabled={saving}
-                className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition disabled:opacity-40"
+                className={termBtnGo}
               >{saving ? 'Saving…' : 'Save'}</button>
-              <button onClick={() => { setEditing(false); setEditCaption(activity.caption || ''); }} className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-zinc-300 transition">Cancel</button>
+              <button onClick={() => { setEditing(false); setEditCaption(activity.caption || ''); }} className={termBtn}>Cancel</button>
             </div>
           </div>
         ) : activity.caption ? (
-          <p className="text-sm text-zinc-300 mb-3 whitespace-pre-wrap break-words">{activity.caption}</p>
+          <p className={`text-sm leading-relaxed whitespace-pre-wrap break-words ${activity.skinName ? 'text-zinc-400' : 'text-zinc-200'}`}>{activity.caption}</p>
         ) : null}
         {activity.imageBase64 && (
-          <img src={activity.imageBase64} alt={activity.skinName || `Image posted by ${activity.username}`} className="w-full rounded-xl object-contain" />
+          <div className="rounded-lg overflow-hidden mt-3 border border-zinc-800">
+            <img src={activity.imageBase64} alt={activity.skinName || `Image posted by ${activity.username}`} className="w-full object-contain" />
+          </div>
         )}
+        </div>
       </div>
     );
   }
@@ -680,18 +693,16 @@ function ActivityItem({ activity, isOwn, onDelete, onSaveEdit, profileAvatar }) 
   if (activity.type === 'cs_trade' || activity.type === 'skin_trade') {
     const isBuy = (activity.action || activity.tradeType) === 'buy';
     return (
-      <div className="bg-zinc-700/30 rounded-lg p-2">
+      <div className="rounded-lg border border-zinc-800/80 bg-zinc-900/60 px-3 py-2">
         <div className="flex items-center gap-2">
           <svg className={`w-3.5 h-3.5 shrink-0 ${isBuy ? 'text-emerald-400' : 'text-red-400'}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
             {isBuy ? <path d="M12 5v14M5 12l7 7 7-7"/> : <path d="M12 19V5M5 12l7-7 7 7"/>}
           </svg>
           <div className="flex-1 min-w-0">
             <p className="text-xs font-semibold truncate">{activity.skinName}</p>
-            <p className="text-[10px] text-zinc-400">{formatActivityTime(activity.created_at)}</p>
+            <p className="font-mono text-[10px] text-zinc-500">{formatActivityTime(activity.created_at)}</p>
           </div>
-          <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${isBuy ? 'bg-emerald-900/40 text-emerald-400' : 'bg-red-900/40 text-red-400'}`}>
-            {isBuy ? 'Buy' : 'Sell'}
-          </span>
+          <Badge tone={isBuy ? 'green' : 'red'}>{isBuy ? 'Buy' : 'Sell'}</Badge>
         </div>
       </div>
     );
@@ -699,14 +710,14 @@ function ActivityItem({ activity, isOwn, onDelete, onSaveEdit, profileAvatar }) 
 
   if (activity.type === 'holdings_update') {
     return (
-      <div className="bg-zinc-700/30 rounded-lg p-2">
+      <div className="rounded-lg border border-zinc-800/80 bg-zinc-900/60 px-3 py-2">
         <div className="flex items-center gap-2">
-          <svg className="w-3.5 h-3.5 shrink-0 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <svg className="w-3.5 h-3.5 shrink-0 text-zinc-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
           </svg>
           <div className="flex-1 min-w-0">
             <p className="text-xs font-semibold text-zinc-300">Portfolio updated</p>
-            <p className="text-[10px] text-zinc-400">{formatActivityTime(activity.created_at)}</p>
+            <p className="font-mono text-[10px] text-zinc-500">{formatActivityTime(activity.created_at)}</p>
           </div>
         </div>
       </div>
