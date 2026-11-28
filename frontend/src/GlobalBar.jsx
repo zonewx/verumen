@@ -28,17 +28,13 @@ const Icons = {
   menu: svg(<><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></>, 20),
 };
 
-const SKINS_MENU = [
-  { label: 'Overview', path: '/skins/overview', icon: Icons.grid },
-  { label: 'Steam Inventory', path: '/skins/inventory', icon: Icons.box },
-  { label: 'Trade Registry', path: '/skins/traderegistry', icon: Icons.swap },
-];
 
 // Top-level nav entries. A `menu` makes it a dropdown; `match` decides when it's the active section.
 function navFor(role) {
   const items = [
     { id: 'feed', label: 'Feed', path: '/feed', match: p => p === '/feed' },
-    { id: 'skins', label: 'Skins', menu: SKINS_MENU, match: p => p.startsWith('/skins') },
+    // The Skins pages have their own section list, so this is a plain link
+    { id: 'skins', label: 'Skins', path: '/skins/overview', match: p => p.startsWith('/skins') },
   ];
   // The admin panel has its own section list, so its nav entry is a plain link
   if (role === 'admin') items.push({ id: 'admin', label: 'Admin Panel', path: '/adminpanel', match: p => p.startsWith('/adminpanel') });
@@ -249,7 +245,7 @@ export default function GlobalBar({ authUsername, onLogout, userRole, searchInpu
               {item.menu.map(m => <MenuItem key={m.path} item={m} active={pathname === m.path} onSelect={go} />)}
             </div>
           ) : (
-            <MenuItem key={item.id} item={{ ...item, icon: item.id === 'feed' ? Icons.users : Icons.pulse }} active={item.match(pathname)} onSelect={go} />
+            <MenuItem key={item.id} item={{ ...item, icon: item.id === 'feed' ? Icons.users : item.id === 'skins' ? Icons.swap : Icons.pulse }} active={item.match(pathname)} onSelect={go} />
           ))}
         </nav>
       )}

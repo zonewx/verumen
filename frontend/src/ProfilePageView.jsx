@@ -13,10 +13,12 @@ const ROLE_BADGE = {
 
 const withVanilla = n => (n && n.includes('★') && !n.includes('|')) ? `${n} | Vanilla` : (n || '');
 
-// `online` (optional): true turns the ring green to show the user is online
-function AvatarDisplay({ src, username, size = 'w-24 h-24', textSize = 'text-4xl', online }) {
-  // Presence avatars (friend lists) get a thin ring; the large profile avatar keeps its thick frame
-  const border = online === undefined ? 'border-4 border-zinc-600' : `border-2 ${online ? 'border-emerald-500' : 'border-zinc-600'}`;
+// `online` (optional): true turns the ring green to show the user is online.
+// `thick`: the large profile avatar keeps its thick frame, which also takes the online colour.
+function AvatarDisplay({ src, username, size = 'w-24 h-24', textSize = 'text-4xl', online, thick = false }) {
+  const width = thick || online === undefined ? 'border-4' : 'border-2';
+  const color = online ? 'border-emerald-500' : 'border-zinc-600';
+  const border = `${width} ${color}`;
   if (src) return <img src={src} alt={username} className={`${size} rounded-full object-cover ${border}`} />;
   const initial = username?.[0]?.toUpperCase() || '?';
   return <div className={`${size} rounded-full bg-zinc-600 flex items-center justify-center ${textSize} font-bold text-white ${border}`}>{initial}</div>;
@@ -245,11 +247,13 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
   const editActivity = async (id, caption) => {
     const token = getToken();
     if (token) {
-      await fetch(`/api/activity/${id}`, {
+      const d = await fetch(`/api/activity/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ caption }),
-      }).catch(() => {});
+      }).then(r => r.json()).catch(() => ({}));
+      setUserActivity(a => a.map(item => String(item.id) === String(id) ? { ...item, caption, ...(d?.editedAt ? { editedAt: d.editedAt } : {}) } : item));
+      return;
     }
     setUserActivity(a => a.map(item => String(item.id) === String(id) ? { ...item, caption } : item));
   };
@@ -302,7 +306,12 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
           <div className="flex items-start gap-8">
             {/* Avatar */}
             <div className="shrink-0">
-              <AvatarDisplay src={profile.avatarBase64} username={targetUser} size="w-40 h-40" textSize="text-6xl" />
+              {/* Online ring for logged-in viewers: live presence, else the heartbeat flag from the cached friends list */}
+              <AvatarDisplay src={profile.avatarBase64} username={targetUser} size="w-40 h-40" textSize="text-6xl" thick
+                online={authUsername ? isOnline({
+                  username: targetUser,
+                  isOnline: isOwnProfile || !!apiCache.get('/api/friends')?.friends?.find(f => f.username?.toLowerCase() === targetUser?.toLowerCase())?.isOnline,
+                }) : undefined} />
             </div>
 
             {/* User Info */}
@@ -615,6 +624,7 @@ function ActivityItem({ activity, isOwn, onDelete, onSaveEdit, profileAvatar }) 
           <div className="flex-1 min-w-0">
             <button onClick={() => navigate(`/user/${activity.username}`)} className="font-semibold text-sm text-zinc-100 hover:underline">{activity.username}</button>
           </div>
+          {activity.editedAt && <span className="text-xs text-zinc-600 shrink-0" title={`Edited ${new Date(activity.editedAt).toLocaleString()}`}>(Edited)</span>}
           <span className="text-xs text-zinc-500 shrink-0">{formatActivityTime(activity.created_at)}</span>
           {isOwn && (
             confirming ? (
@@ -638,7 +648,7 @@ function ActivityItem({ activity, isOwn, onDelete, onSaveEdit, profileAvatar }) 
             )
           )}
         </div>
-        <p className={`font-semibold text-sm mb-2 ${skinNameColor(activity.skinName)}`}>{activity.skinName}</p>
+        {activity.skinName && <p className={`font-semibold text-sm mb-2 ${skinNameColor(activity.skinName)}`}>{activity.skinName}</p>}
         {editing ? (
           <div className="mb-3">
             <textarea
@@ -658,10 +668,10 @@ function ActivityItem({ activity, isOwn, onDelete, onSaveEdit, profileAvatar }) 
             </div>
           </div>
         ) : activity.caption ? (
-          <p className="text-sm text-zinc-300 mb-3">{activity.caption}</p>
+          <p className="text-sm text-zinc-300 mb-3 whitespace-pre-wrap break-words">{activity.caption}</p>
         ) : null}
         {activity.imageBase64 && (
-          <img src={activity.imageBase64} alt={activity.skinName} className="w-full rounded-xl object-contain" />
+          <img src={activity.imageBase64} alt={activity.skinName || `Image posted by ${activity.username}`} className="w-full rounded-xl object-contain" />
         )}
       </div>
     );

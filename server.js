@@ -1414,13 +1414,18 @@ app.get('/api/feed', requireUser, async (req, res) => {
     const profileMap = {};
     (profiles||[]).forEach(p => { profileMap[p.id] = p; });
 
-    const visible = (await visibleToViewer(activity || [], req.user.id)).slice(0, FEED_SIZE);
+    // "Became friends" posts only stay on the feed for a day (the rows are kept, just not shown)
+    const friendCutoff = Date.now() - FRIEND_POST_TTL_MS;
+    const fresh = (activity || []).filter(a => a.type !== 'friend_added' || new Date(a.created_at).getTime() >= friendCutoff);
+    const visible = (await visibleToViewer(fresh, req.user.id)).slice(0, FEED_SIZE);
     res.json(visible.map(a => formatFeedItem(a, profileMap[a.user_id])));
   } catch(e) {
     log.error('feed failed', { error: e.message });
     res.status(500).json({ error: e.message });
   }
 });
+
+const FRIEND_POST_TTL_MS = 24 * 60 * 60 * 1000;
 
 app.get('/api/activity/mine', requireUser, async (req, res) => {
   const { data } = await db.from('activity').select('*').eq('user_id', req.user.id).order('created_at', { ascending:false }).limit(50);
@@ -1442,12 +1447,14 @@ app.get('/api/users/:username/activity', requireUser, async (req, res) => {
 
 app.post('/api/activity/screenshot', requireUser, largeJson, async (req, res) => {
   const { skinName, caption, imageBase64 } = req.body;
-  if (!skinName) return res.status(400).json({ error: 'Skin name required.' });
-  if (caption && caption.length > 500) return res.status(400).json({ error: 'Caption too long.' });
+  // A post is text and/or an image. skinName is optional: older posts used it as a title.
+  const text = typeof caption === 'string' ? caption.trim() : '';
+  if (!text && !imageBase64) return res.status(400).json({ error: 'Write something or add an image.' });
+  if (text.length > 500) return res.status(400).json({ error: 'Post is too long (500 characters max).' });
   if (imageBase64 && imageBase64.length > 1.5 * 1024 * 1024) return res.status(400).json({ error: 'Image too large. Maximum 1.5 MB.' });
   const ALLOWED_IMG_TYPES = ['data:image/jpeg;', 'data:image/jpg;', 'data:image/png;', 'data:image/webp;', 'data:image/gif;'];
   if (imageBase64 && !ALLOWED_IMG_TYPES.some(p => imageBase64.startsWith(p))) return res.status(400).json({ error: 'Invalid image format. JPEG, PNG, WebP or GIF only.' });
-  await appendActivity(req.user.id, 'skin_screenshot', { skinName: skinName||'Unknown skin', caption: caption||'', imageBase64: imageBase64||null });
+  await appendActivity(req.user.id, 'skin_screenshot', { skinName: typeof skinName === 'string' ? skinName.trim() : '', caption: text, imageBase64: imageBase64||null });
   res.json({ success:true });
 });
 
@@ -1462,8 +1469,11 @@ app.patch('/api/activity/:id', requireUser, async (req, res) => {
   if (caption.length > 500) return res.status(400).json({ error: 'Caption too long.' });
   const { data } = await db.from('activity').select('id, payload').eq('id', req.params.id).eq('user_id', req.user.id).single();
   if (!data) return res.status(404).json({ error: 'Not found' });
-  await db.from('activity').update({ payload: { ...data.payload, caption } }).eq('id', req.params.id);
-  res.json({ success: true });
+  // editedAt drives the "(edited)" stamp; saving the same text again doesn't count as an edit
+  const changed = caption !== (data.payload?.caption ?? '');
+  const editedAt = changed ? new Date().toISOString() : (data.payload?.editedAt || null);
+  await db.from('activity').update({ payload: { ...data.payload, caption, ...(editedAt ? { editedAt } : {}) } }).eq('id', req.params.id);
+  res.json({ success: true, editedAt });
 });
 
 // ── Announcements ───────────────────────────────────────────────────────────

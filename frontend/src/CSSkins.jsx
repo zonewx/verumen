@@ -1,10 +1,17 @@
 import { useState, useEffect, useCallback, useRef, Fragment } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, Link } from 'react-router-dom';
 import apiCache from './apiCache';
 import { getToken } from './tokenStore';
 import { flash } from './flash';
 import { contentColumn } from './ui';
-import { termBtn, termBtnGo, termBtnDanger, termInput, termCard, termLabel, Dot, TermLoading, Badge } from './term';
+import { termBtn, termBtnGo, termBtnDanger, termInput, termCard, termLabel, Dot, TermLoading, Badge, Panel } from './term';
+
+// Section list on the left (replaces the Skins dropdown in the top bar), same as the admin/moderator panels
+const SKINS_SECTIONS = [
+  { key: 'overview', label: 'Overview', path: '/skins/overview' },
+  { key: 'inventory', label: 'Steam Inventory', path: '/skins/inventory' },
+  { key: 'tracker', label: 'Trade Registry', path: '/skins/traderegistry' },
+];
 import { IconX, IconImage } from './icons';
 
 // Item search: the query is split into words, and a name matches when it contains every word, in any order
@@ -478,9 +485,10 @@ const [inventory, setInventory] = useState(() => apiCache.get('/api/cs/inventory
       .catch(() => {});
   }, [inventory.length]);
 
-  // Fetch Steam inventory whenever the user lands on the inventory tab.
+  // Load the Steam inventory on any Skins page, so the section list can show its item count right away.
+  // fetchSteamInventory uses the 24h browser cache first, so this rarely hits Steam.
   useEffect(() => {
-    if (settings.steam_id && tab === 'inventory') {
+    if (settings.steam_id) {
       fetchSteamInventory();
     }
   }, [settings.steam_id, tab]);
@@ -751,15 +759,36 @@ const [inventory, setInventory] = useState(() => apiCache.get('/api/cs/inventory
 
   return (
     <div className={`flex flex-col flex-1 min-h-0 overflow-y-auto bg-zinc-900 text-white`}>
-      <div className={`${contentColumn} px-6 py-8 w-full`}>
+      <div className={`${contentColumn} px-6 py-8 w-full flex flex-col lg:flex-row gap-4 items-stretch lg:items-start`}>
+
+        {/* Section selector: on the left from lg up (order-first), above the content on smaller screens */}
+        <aside className="order-first w-full lg:w-60 shrink-0 lg:sticky lg:top-8">
+          <Panel title="Skins" flush>
+            <nav className="divide-y divide-zinc-800/70">
+              {SKINS_SECTIONS.map(sec => {
+                const active = tab === sec.key;
+                const meta = sec.key === 'inventory' ? (steamInventory ? steamInventory.items.filter(i => i.tradable).length : null)
+                  : sec.key === 'tracker' ? inventory.length
+                  : null;
+                return (
+                  <Link key={sec.key} to={sec.path} aria-current={active ? 'page' : undefined}
+                    className={`flex items-center justify-between px-4 py-2 font-mono text-xs transition ${active ? 'bg-emerald-500/10 text-emerald-200 shadow-[inset_2px_0_0_rgba(16,185,129,0.8)]' : 'text-zinc-300 hover:bg-zinc-900/60 hover:text-white'}`}>
+                    <span>{sec.label}</span>
+                    {meta != null && <span className={`text-[11px] tabular-nums ${active ? 'text-emerald-200/70' : 'text-zinc-600'}`}>{meta}</span>}
+                  </Link>
+                );
+              })}
+            </nav>
+          </Panel>
+        </aside>
+
+        <div className="flex-1 min-w-0">
 
           {/* OVERVIEW */}
           {tab === 'overview' && (
             <div className="flex flex-col gap-6">
 
-              <PageHead title="Overview" sub="Your CS2 skin portfolio at a glance">
-                {inventory.length > 0 && <button onClick={() => setTab('tracker')} className={termBtn}>Trade registry →</button>}
-              </PageHead>
+              <PageHead title="Overview" sub="Your CS2 skin portfolio at a glance" />
 
               {pnl && (
                 <div className="grid grid-cols-2 gap-3">
@@ -783,6 +812,12 @@ const [inventory, setInventory] = useState(() => apiCache.get('/api/cs/inventory
                       return (
                         <div key={item.id} className="flex items-center gap-4 px-4 py-2.5">
                           <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${item.sold ? 'bg-zinc-600' : 'bg-emerald-400 shadow-[0_0_6px_rgba(16,185,129,0.7)]'}`} />
+                          {/* Item icon, same as in the trade registry; a fixed-size slot keeps names lined up */}
+                          <div className="w-10 h-10 shrink-0 flex items-center justify-center text-zinc-700">
+                            {item.icon_url
+                              ? <img src={item.icon_url} alt="" className="w-10 h-10 object-contain" />
+                              : <IconImage size={18} />}
+                          </div>
                           <div className="flex-1 min-w-0">
                             <p className="text-sm font-semibold truncate">{withVanilla(item.skin_name)}</p>
                             <p className="font-mono text-[11px] text-zinc-500">
@@ -1741,6 +1776,7 @@ const [inventory, setInventory] = useState(() => apiCache.get('/api/cs/inventory
             </div>
           )}
 
+        </div>
         </div>
     </div>
   );
