@@ -7,7 +7,7 @@ import { useEffect, useRef } from 'react';
 const RAMP = ' .:-;+*x%#@';        // light → dense
 const CELL_W = 9, CELL_H = 15;      // px per character cell
 const FONT = '12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-const FPS = 120;                     // ASCII reads fine at a low frame rate, and this keeps it cheap
+const FPS = 120;                     // ASCII reads fine at a low frame rate
 const SPEED = 0.00006;              // how fast the field flows
 const SCALE = 0.045;                // spatial frequency of the noise, per cell
 

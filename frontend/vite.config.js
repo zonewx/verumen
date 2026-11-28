@@ -28,6 +28,12 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           secure: false,
         },
+        // Shared trade pages are rendered by the server (same as the Vercel rewrite in production)
+        '/trade': {
+          target: apiTarget,
+          changeOrigin: true,
+          secure: false,
+        },
       },
     },
     preview: {

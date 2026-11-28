@@ -874,91 +874,210 @@ app.get('/api/cs/trades/:id/public', async (req, res) => {
 
 // Server-rendered trade share page — handles og: meta tags for link previews (Discord, etc.)
 function buildTradePageHtml(opts) {
-  if (opts.error) {
-    return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Trade not found — Verumen</title><link rel="icon" type="image/png" href="${process.env.APP_URL||'https://verumen.com'}/logo.png">
-<style>*{box-sizing:border-box;margin:0;padding:0}body{background:#09090b;color:#f4f4f5;font-family:-apple-system,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px}</style>
-</head><body>
-<a href="${process.env.APP_URL||'https://verumen.com'}" style="display:flex;align-items:center;gap:8px;text-decoration:none;opacity:.7;margin-bottom:8px;">
-  <img src="${process.env.APP_URL||'https://verumen.com'}/logo.png" style="width:28px;height:28px;object-fit:contain;" alt=""><span style="color:#d4d4d8;font-size:14px;font-weight:600;">Verumen</span></a>
-<div style="background:#18181b;border:1px solid #27272a;border-radius:16px;padding:32px;text-align:center;"><p style="color:#a1a1aa;font-size:14px;">${opts.error}</p></div>
-</body></html>`;
-  }
-  const { displayName, hasStar, isST, exterior, floatValue, pattern, purchaseDate, purchasePrice, sold, salePrice, saleDate, notes, screenshotImgUrl, screenshotPageUrl, ogImageUrl, iconUrl, stickers, username, avatarBase64 } = opts;
+  // Terminal design, matching the app: dark panels with mono header strips, mono labels and values,
+  // emerald accents, and the "V" tile + VERUMEN wordmark in the top bar.
   const BASE = process.env.APP_URL || 'https://verumen.com';
   const e = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace";
+  const css = `*{box-sizing:border-box;margin:0;padding:0}
+body{background:#09090b;color:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;min-height:100vh}
+a{color:inherit;text-decoration:none}
+.mono{font-family:${MONO}}
+.bar{position:sticky;top:0;z-index:5;height:64px;background:rgba(9,9,11,.85);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid rgba(39,39,42,.9)}
+.bar-in{max-width:1200px;height:100%;margin:0 auto;padding:0 24px;display:flex;align-items:center}
+.brand{display:flex;align-items:center;gap:10px}
+.tile{width:28px;height:28px;border-radius:6px;border:1px solid #27272a;background:#09090b;display:flex;align-items:center;justify-content:center;font-family:${MONO};font-weight:700;font-size:15px;color:#34d399;text-shadow:0 0 8px rgba(16,185,129,.7)}
+.word{font-family:${MONO};font-size:12px;font-weight:600;letter-spacing:.25em;text-transform:uppercase;color:#f4f4f5}
+.card{position:relative;background:rgba(9,9,11,.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(39,39,42,.9);border-radius:12px;box-shadow:0 25px 50px -12px rgba(0,0,0,.6)}
+.bg{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.bg canvas,.bg svg{position:absolute;inset:0;width:100%;height:100%}
+.bg .vig{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 50%,transparent 35%,rgba(0,0,0,.8) 100%)}
+main{position:relative;z-index:1}
+.strip{display:flex;align-items:center;justify-content:space-between;gap:12px;height:36px;padding:0 16px;border-bottom:1px solid rgba(39,39,42,.9);font-family:${MONO};font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:#d4d4d8}
+.dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:#10b981;box-shadow:0 0 6px rgba(16,185,129,.8);margin-right:8px;vertical-align:middle}
+.lbl{font-family:${MONO};font-size:10px;letter-spacing:.15em;text-transform:uppercase;color:#71717a}
+.badge{display:inline-flex;align-items:center;padding:1px 6px;border-radius:4px;border:1px solid;font-family:${MONO};font-size:10px;letter-spacing:.05em;text-transform:uppercase}
+.b-green{border-color:rgba(16,185,129,.4);background:rgba(16,185,129,.1);color:#6ee7b7}
+.b-zinc{border-color:#3f3f46;background:rgba(39,39,42,.6);color:#d4d4d8}
+.box{border:1px solid rgba(39,39,42,.8);background:rgba(24,24,27,.6);border-radius:8px;padding:9px 12px}
+.val{font-family:${MONO};font-size:13px;color:#e4e4e7;margin-top:3px}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:6px;border:1px solid #27272a;background:rgba(24,24,27,.7);font-family:${MONO};font-size:11px;color:#d4d4d8;transition:border-color .15s,color .15s}
+.btn:hover{border-color:#52525b;color:#fff}
+.stk{position:relative;display:inline-flex}
+.stk-tip{position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);background:#09090b;border:1px solid #27272a;color:#f4f4f5;font-family:${MONO};font-size:11px;white-space:nowrap;padding:4px 8px;border-radius:6px;pointer-events:none;opacity:0;transition:opacity .15s;z-index:10;box-shadow:0 4px 12px rgba(0,0,0,.5)}
+.stk:hover .stk-tip{opacity:1}
+.shot{display:block;border:1px solid #27272a;border-radius:10px;overflow:hidden;position:relative}
+.shot img{display:block;width:100%}
+.shot span{position:absolute;inset:auto 10px 10px auto;opacity:0;transition:opacity .15s}
+.shot:hover span{opacity:1}
+.wrap{max-width:1200px;margin:0 auto;padding:32px 24px;display:flex;gap:16px;align-items:flex-start}
+.info{width:340px;flex-shrink:0}
+@media (max-width:860px){.wrap{flex-direction:column}.info{width:100%}}`;
+  // Same ASCII field as the login backdrop (frontend/src/AsciiField.jsx), ported to plain JS with no cursor reaction
+  const backdrop = `<div class="bg" aria-hidden="true">
+  <canvas id="ascii"></canvas>
+  <svg style="opacity:.045"><filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.75" numOctaves="4" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter><rect width="100%" height="100%" filter="url(#grain)"/></svg>
+  <div class="vig"></div>
+</div>
+<script>
+(function () {
+  var RAMP = ' .:-;+*x%#@', CELL_W = 9, CELL_H = 15, FPS = 60, SPEED = 0.00006, SCALE = 0.045;
+  var FONT = '12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+  var canvas = document.getElementById('ascii'); if (!canvas) return;
+  var ctx = canvas.getContext('2d'); if (!ctx) return;
+  var perm = new Uint8Array(512), p = [], i, j, tmp;
+  for (i = 0; i < 256; i++) p[i] = i;
+  for (i = 255; i > 0; i--) { j = (Math.random() * (i + 1)) | 0; tmp = p[i]; p[i] = p[j]; p[j] = tmp; }
+  for (i = 0; i < 512; i++) perm[i] = p[i & 255];
+  function fade(t) { return t * t * (3 - 2 * t); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function h(x, y, z) { return perm[perm[perm[x & 255] + (y & 255)] + (z & 255)] / 255; }
+  function noise3(x, y, z) {
+    var xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), u = fade(x - xi), v = fade(y - yi), w = fade(z - zi);
+    return lerp(
+      lerp(lerp(h(xi, yi, zi), h(xi + 1, yi, zi), u), lerp(h(xi, yi + 1, zi), h(xi + 1, yi + 1, zi), u), v),
+      lerp(lerp(h(xi, yi, zi + 1), h(xi + 1, yi, zi + 1), u), lerp(h(xi, yi + 1, zi + 1), h(xi + 1, yi + 1, zi + 1), u), v), w);
+  }
+  function field(x, y, t) { return noise3(x, y, t) * 0.65 + noise3(x * 2.1 + 17, y * 2.1 + 31, t * 1.6) * 0.35; }
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var W = 0, H = 0, cols = 0, rows = 0, last = -1e9, buckets = RAMP.split('').map(function () { return []; });
+  function draw(ts) {
+    var t = ts * SPEED, r, c, v, k, b, a;
+    for (k = 0; k < buckets.length; k++) buckets[k].length = 0;
+    for (r = 0; r < rows; r++) for (c = 0; c < cols; c++) {
+      v = (field(c * SCALE, r * SCALE * (CELL_H / CELL_W), t) - 0.42) / 0.4;
+      if (v <= 0) continue;
+      k = Math.min(RAMP.length - 1, Math.floor(v * RAMP.length));
+      if (k > 0) buckets[k].push(c * CELL_W, r * CELL_H);
+    }
+    ctx.clearRect(0, 0, W, H); ctx.font = FONT; ctx.textBaseline = 'top';
+    for (k = 1; k < RAMP.length; k++) {
+      b = buckets[k]; if (!b.length) continue;
+      a = 0.12 + (k / (RAMP.length - 1)) * 0.5;
+      ctx.fillStyle = 'rgba(212,212,216,' + a + ')';
+      for (i = 0; i < b.length; i += 2) ctx.fillText(RAMP[k], b[i], b[i + 1]);
+    }
+  }
+  function resize() {
+    W = window.innerWidth; H = window.innerHeight;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cols = Math.ceil(W / CELL_W) + 1; rows = Math.ceil(H / CELL_H) + 1;
+    if (reduce) draw(0);
+  }
+  function frame(ts) { if (ts - last >= 1000 / FPS) { last = ts; draw(ts); } requestAnimationFrame(frame); }
+  resize(); window.addEventListener('resize', resize);
+  if (reduce) draw(0); else requestAnimationFrame(frame);
+})();
+</script>`;
+  const topBar = `<header class="bar"><div class="bar-in"><a href="${e(BASE)}" class="brand" aria-label="Verumen home"><span class="tile">V</span><span class="word">Verumen</span></a></div></header>`;
+  const head = (title, extra = '') => `<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark">
+  <title>${e(title)}</title>
+  <link rel="icon" type="image/png" href="${e(BASE)}/logo.png">${extra}
+  <style>${css}</style>
+</head>`;
+
+  if (opts.error) {
+    return `<!DOCTYPE html><html lang="en">${head('Trade not found — Verumen')}<body>${backdrop}${topBar}
+<main style="max-width:420px;margin:0 auto;padding:96px 24px;">
+  <div class="card"><div class="strip"><span><span class="dot" style="background:#ef4444;box-shadow:0 0 6px rgba(239,68,68,.8)"></span>Item</span></div>
+  <p class="mono" style="padding:40px 16px;text-align:center;font-size:12px;color:#a1a1aa;">${e(String(opts.error).toLowerCase())}</p></div>
+</main></body></html>`;
+  }
+
+  const { displayName, hasStar, isST, exterior, floatValue, pattern, purchaseDate, purchasePrice, sold, salePrice, saleDate, notes, screenshotImgUrl, screenshotPageUrl, ogImageUrl, iconUrl, stickers, username, avatarBase64 } = opts;
   // All prices are USD
   const fmt = n => n != null ? `$${Number(n).toLocaleString('en-US', {minimumFractionDigits:2,maximumFractionDigits:2})}` : '—';
   const nameColor = hasStar ? '#c4b5fd' : isST ? '#fb923c' : '#f4f4f5';
+  const isVanilla = /vanilla\s*$/i.test(opts.skinName || '');
+  const pnl = sold && salePrice != null && purchasePrice != null ? Number(salePrice) - Number(purchasePrice) : null;
   const avatarEl = avatarBase64
-    ? `<img src="${e(avatarBase64)}" alt="${e(username)}" style="width:36px;height:36px;border-radius:50%;object-fit:cover;border:2px solid #3f3f46;flex-shrink:0;">`
-    : `<div style="width:36px;height:36px;border-radius:50%;background:#3f3f46;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;color:#fff;border:2px solid #52525b;flex-shrink:0;">${e((username?.[0]||'?').toUpperCase())}</div>`;
+    ? `<img src="${e(avatarBase64)}" alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;border:1px solid #3f3f46;flex-shrink:0;">`
+    : `<span class="mono" style="width:32px;height:32px;border-radius:50%;background:#27272a;border:1px solid #3f3f46;display:flex;align-items:center;justify-content:center;font-size:12px;color:#e4e4e7;flex-shrink:0;">${e((username?.[0]||'?').toUpperCase())}</span>`;
   const stats = [
-    floatValue ? ['Float', parseFloat(floatValue).toFixed(4)] : null,
-    pattern ? ['Pattern', String(pattern)] : null,
+    ['Float', floatValue && !isVanilla ? parseFloat(floatValue).toFixed(4) : '—'],
+    ['Pattern', pattern ? String(pattern) : '—'],
     ['Buy date', purchaseDate || '—'],
     ['Buy price', fmt(purchasePrice)],
-    ['Status', sold ? 'Sold' : 'Holding'],
+    ['Sale date', sold ? (saleDate || '—') : '—'],
     ['Sale price', sold ? fmt(salePrice) : '—'],
-    sold && saleDate ? ['Sale date', saleDate] : null,
-  ].filter(Boolean);
+  ];
   const fullTitle = `${hasStar?'★ ':''}${displayName}${exterior?' | '+exterior:''}`;
+
   const infoHtml = `
-    <div style="margin-bottom:22px;">
-      <p style="color:#71717a;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;margin:0 0 8px;">Owned by</p>
-      <a href="${e(BASE)}/user/${e(username)}" style="display:inline-flex;align-items:center;gap:10px;text-decoration:none;">
-        ${avatarEl}
-        <strong style="color:#38bdf8;font-size:14px;">${e(username||'unknown')}</strong>
-      </a>
-    </div>
-    <p style="color:#71717a;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;margin-bottom:6px;">Trade</p>
-    <h1 style="color:${nameColor};font-size:20px;font-weight:700;line-height:1.25;margin-bottom:${exterior?'4px':'18px'};">${hasStar?'<span style="margin-right:3px;">★</span>':''}${e(displayName)}</h1>
-    ${exterior?`<p style="color:#a1a1aa;font-size:13px;margin-bottom:18px;">${e(exterior)}</p>`:''}
-    ${floatValue && !/vanilla\s*$/i.test(opts.skinName||'') ? `
-    <div style="margin-bottom:18px;">
-      <p style="color:#71717a;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px;">Float</p>
-      <div style="position:relative;height:6px;border-radius:999px;overflow:hidden;background:linear-gradient(to right,#22c55e,#84cc16,#eab308,#f97316,#ef4444);">
-        <div style="position:absolute;top:0;bottom:0;width:1px;background:rgba(0,0,0,.3);left:7%"></div>
-        <div style="position:absolute;top:0;bottom:0;width:1px;background:rgba(0,0,0,.3);left:15%"></div>
-        <div style="position:absolute;top:0;bottom:0;width:1px;background:rgba(0,0,0,.3);left:38%"></div>
-        <div style="position:absolute;top:0;bottom:0;width:1px;background:rgba(0,0,0,.3);left:45%"></div>
-        <div style="position:absolute;top:50%;width:10px;height:10px;background:#fff;border-radius:50%;border:2px solid #18181b;box-shadow:0 1px 3px rgba(0,0,0,.5);transform:translate(-50%,-50%);left:${Math.min(parseFloat(floatValue)*100,99.5)}%;"></div>
+  <section class="card info">
+    <div class="strip"><span><span class="dot"></span>Item</span><span class="badge ${sold ? 'b-zinc' : 'b-green'}">${sold ? 'Sold' : 'Holding'}</span></div>
+    <div style="padding:18px 16px 16px;">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;">
+        ${iconUrl ? `<img src="${e(iconUrl)}" alt="" style="width:64px;height:48px;object-fit:contain;flex-shrink:0;">` : ''}
+        <div style="min-width:0;">
+          <h1 style="color:${nameColor};font-size:17px;font-weight:600;line-height:1.3;">${hasStar?'<span style="margin-right:3px;">★</span>':''}${e(displayName)}</h1>
+          ${exterior && !isVanilla ? `<p class="mono" style="color:#71717a;font-size:11px;margin-top:3px;">${e(exterior)}</p>` : ''}
+        </div>
       </div>
-      <p style="color:#71717a;font-size:11px;font-family:ui-monospace,monospace;margin-top:6px;">${e(parseFloat(floatValue).toFixed(4))}</p>
-    </div>` : ''}
-    ${stickers && stickers.length > 0 ? `
-    <div style="margin-bottom:18px;">
-      <p style="color:#71717a;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px;">Stickers</p>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-        ${stickers.map(s => `<div class="stk"><img src="${e(s.url)}" alt="${e(s.name||'')}" style="width:40px;height:40px;object-fit:contain;">${s.name?`<span class="stk-tip">${e(s.name)}</span>`:''}</div>`).join('')}
+      ${floatValue && !isVanilla ? `
+      <div style="margin-bottom:16px;">
+        <p class="lbl" style="margin-bottom:8px;">Wear</p>
+        <div style="position:relative;height:6px;border-radius:999px;overflow:hidden;background:linear-gradient(to right,#22c55e,#84cc16,#eab308,#f97316,#ef4444);">
+          ${[7,15,38,45].map(v => `<div style="position:absolute;top:0;bottom:0;width:1px;background:rgba(0,0,0,.35);left:${v}%"></div>`).join('')}
+          <div style="position:absolute;top:50%;width:10px;height:10px;background:#fff;border-radius:50%;border:2px solid #09090b;transform:translate(-50%,-50%);left:${Math.min(parseFloat(floatValue)*100,99.5)}%;"></div>
+        </div>
+        <div class="mono" style="position:relative;height:12px;margin-top:5px;font-size:9px;color:#52525b;">
+          ${[['FN',3.5],['MW',11],['FT',26.5],['WW',41.5],['BS',72.5]].map(([l,c]) => `<span style="position:absolute;left:${c}%;transform:translateX(-50%);">${l}</span>`).join('')}
+        </div>
+      </div>` : ''}
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:${pnl != null ? '8px' : '16px'};">
+        ${stats.map(([lbl,val]) => `<div class="box"><p class="lbl">${e(lbl)}</p><p class="val" style="${val === '—' ? 'color:#52525b' : ''}">${e(val)}</p></div>`).join('')}
       </div>
-    </div>` : ''}
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:1px;background:#27272a;border-radius:10px;overflow:hidden;margin-bottom:18px;">
-      ${stats.map(([lbl,val])=>`<div style="background:#111113;padding:12px 14px;"><p style="color:#71717a;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;margin:0 0 3px;">${e(lbl)}</p><p style="color:${lbl==='Status'?(val==='Holding'?'#4ade80':'#f87171'):'#f4f4f5'};font-size:13px;font-family:ui-monospace,monospace;margin:0;">${e(val)}</p></div>`).join('')}
+      ${pnl != null ? `<div class="box" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;"><p class="lbl">P&amp;L</p><p class="mono" style="font-size:15px;color:${pnl >= 0 ? '#34d399' : '#f87171'};">${pnl >= 0 ? '+' : '-'}${e(fmt(Math.abs(pnl)))}</p></div>` : ''}
+      ${stickers && stickers.length > 0 ? `
+      <div style="margin-bottom:16px;">
+        <p class="lbl" style="margin-bottom:8px;">Stickers</p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          ${stickers.map(s => `<div class="stk"><img src="${e(s.url)}" alt="${e(s.name||'')}" style="width:40px;height:40px;object-fit:contain;">${s.name?`<span class="stk-tip">${e(s.name)}</span>`:''}</div>`).join('')}
+        </div>
+      </div>` : ''}
+      <div class="box" style="margin-bottom:16px;">
+        <p class="lbl" style="margin-bottom:4px;">Notes</p>
+        ${notes ? `<p style="font-size:13px;line-height:1.6;color:#d4d4d8;white-space:pre-wrap;word-break:break-word;">${e(notes)}</p>` : `<p class="mono" style="font-size:12px;color:#52525b;">no notes</p>`}
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:14px;border-top:1px solid rgba(39,39,42,.9);">
+        <a href="${e(BASE)}/user/${e(username)}" style="display:flex;align-items:center;gap:10px;min-width:0;">
+          ${avatarEl}
+          <span style="min-width:0;"><span class="lbl" style="display:block;">Owned by</span><span style="display:block;font-size:14px;font-weight:600;color:#f4f4f5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${e(username||'unknown')}</span></span>
+        </a>
+        ${username ? `<a class="btn" href="${e(BASE)}/user/${e(username)}">Profile →</a>` : ''}
+      </div>
     </div>
-    ${notes?`<p style="color:#71717a;font-size:13px;margin-top:4px;font-style:italic;">${e(notes)}</p>`:''}`;
+  </section>`;
+
+  const shotHtml = screenshotImgUrl ? `
+  <section class="card" style="flex:1;min-width:0;">
+    <div class="strip"><span><span class="dot"></span>Screenshot</span></div>
+    <div style="padding:12px;">
+      <a class="shot" href="${e(screenshotPageUrl || screenshotImgUrl)}" target="_blank" rel="noopener noreferrer"><img src="${e(screenshotImgUrl)}" alt="Steam screenshot"><span class="btn" style="background:rgba(9,9,11,.85)">View on Steam ↗</span></a>
+    </div>
+  </section>` : '';
+
   const bodyHtml = screenshotImgUrl
-    ? `<div style="max-width:1200px;margin:0 auto;padding:24px;display:flex;gap:20px;align-items:flex-start;"><div style="width:320px;flex-shrink:0;background:#18181b;border:1px solid #27272a;border-radius:16px;padding:24px;">${infoHtml}</div><div style="flex:1;min-width:0;"><a href="${e(screenshotPageUrl)}" target="_blank" rel="noopener noreferrer" style="display:block;"><img src="${e(screenshotImgUrl)}" alt="Steam screenshot" style="width:100%;border-radius:12px;display:block;border:1px solid #27272a;"></a></div></div>`
-    : `<div style="max-width:480px;margin:0 auto;padding:24px;"><div style="background:#18181b;border:1px solid #27272a;border-radius:16px;padding:24px;">${infoHtml}</div></div>`;
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>${e(fullTitle)}</title>
-  <link rel="icon" type="image/png" href="${e(BASE)}/logo.png">
+    ? `<div class="wrap">${infoHtml}${shotHtml}</div>`
+    : `<div class="wrap" style="max-width:420px;">${infoHtml}</div>`;
+
+  const og = `
   <meta property="og:title" content="${e(fullTitle)}">
   <meta property="og:description" content="${sold?'Sold':'Holding'} · Owned by ${e(username||'Verumen')}, shared via Verumen">
   <meta property="og:site_name" content="Verumen">
   ${ogImageUrl?`<meta property="og:image" content="${e(ogImageUrl)}">`:''}
-  <meta name="twitter:card" content="${screenshotImgUrl||ogImageUrl?'summary_large_image':'summary'}">
-  <style>*{box-sizing:border-box;margin:0;padding:0}body{background:#09090b;color:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;min-height:100vh}.stk{position:relative;display:inline-flex}.stk-tip{position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);background:#18181b;border:1px solid #3f3f46;color:#f4f4f5;font-size:11px;white-space:nowrap;padding:4px 8px;border-radius:6px;pointer-events:none;opacity:0;transition:opacity .15s;z-index:10;box-shadow:0 4px 12px rgba(0,0,0,.5)}.stk:hover .stk-tip{opacity:1}</style>
-</head>
+  <meta name="twitter:card" content="${screenshotImgUrl||ogImageUrl?'summary_large_image':'summary'}">`;
+  return `<!DOCTYPE html>
+<html lang="en">
+${head(fullTitle, og)}
 <body>
-  <header style="height:48px;background:#18181b;border-bottom:1px solid #27272a;display:flex;align-items:center;padding:0 24px;">
-    <a href="${e(BASE)}" style="display:flex;align-items:center;gap:8px;text-decoration:none;">
-      <img src="${e(BASE)}/logo.png" style="width:24px;height:24px;object-fit:contain;" alt=""><span style="color:#d4d4d8;font-size:14px;font-weight:600;letter-spacing:.02em;">Verumen</span>
-    </a>
-  </header>
-  <main style="padding-top:24px;">${bodyHtml}</main>
+  ${backdrop}
+  ${topBar}
+  <main>${bodyHtml}</main>
 </body>
 </html>`;
 }
