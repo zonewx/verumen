@@ -1,6 +1,7 @@
 ﻿import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useNavigate, useLocation, useParams } from 'react-router-dom';
 import GlobalBar from './GlobalBar';
+import { BrandMark } from './term';
 import { TOPBAR_H, contentColumn } from './ui';
 import apiCache from './apiCache';
 import { getToken, setToken, clearToken } from './tokenStore';
@@ -461,9 +462,9 @@ export default function App() {
     const viewUsername = location.pathname.split('/').pop().replace('@', '');
     return (
       <div className="fixed inset-0 bg-zinc-950 text-white overflow-y-auto">
-        <header className="fixed inset-x-0 top-0 bg-zinc-900 border-b border-zinc-800 z-50" style={{ height: TOPBAR_H }}>
+        <header className="fixed inset-x-0 top-0 bg-zinc-950/85 backdrop-blur-md border-b border-zinc-800/90 z-50" style={{ height: TOPBAR_H }}>
           <div className={`${contentColumn} h-full px-6 flex items-center`}>
-            <a href="/" className="text-[19px] font-bold text-white" style={{ fontFamily: "'Geist', sans-serif", letterSpacing: '-0.03em' }}>Verumen</a>
+            <a href="/" aria-label="Verumen home"><BrandMark /></a>
           </div>
         </header>
         <div style={{ paddingTop: TOPBAR_H }}>

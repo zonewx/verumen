@@ -12,46 +12,76 @@ const { supabase, db, supabaseAnon } = require('./supabase');
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 const APP_URL = process.env.APP_URL || 'https://verumen.com';
 
+// Emails use the site's terminal design: a dark card with a mono header strip, the emerald "V" tile,
+// mono labels and an outlined emerald button. Email clients only handle tables and inline styles,
+// so everything here is written that way, with solid hex colours instead of transparency.
+const EMAIL_MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace";
+const EMAIL_SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
+const EMAIL_ASCII = '. : - = + * x % # @ # % x * + = - : .';
+
 function buildEmail({ title, heading, body, buttonText, buttonUrl, footerNote }) {
   const year = new Date().getFullYear();
   return `<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title}</title></head>
-<body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
-<table width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f5">
-  <tr><td align="center" style="padding:48px 24px 40px">
+<head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="color-scheme" content="dark"/><meta name="supported-color-schemes" content="dark"/>
+<title>${title}</title>
+</head>
+<body style="margin:0;padding:0;background:#09090b;font-family:${EMAIL_SANS}">
+<table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background:#09090b">
+  <tr><td align="center" style="padding:44px 20px 40px">
+
+    <!-- ASCII rule -->
+    <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="max-width:520px">
+      <tr><td align="center" style="padding-bottom:18px;font-family:${EMAIL_MONO};font-size:11px;letter-spacing:3px;color:#3f3f46;white-space:nowrap;overflow:hidden">${EMAIL_ASCII}</td></tr>
+    </table>
 
     <!-- Card -->
-    <table width="100%" style="max-width:560px;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.08)" cellpadding="0" cellspacing="0">
-      <!-- Accent bar -->
-      <tr><td style="background:#0284c7;height:4px;font-size:0;line-height:0">&nbsp;</td></tr>
+    <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="max-width:520px;background:#111113;border:1px solid #27272a;border-radius:12px;border-collapse:separate;overflow:hidden">
 
-      <!-- Wordmark inside card -->
-      <tr><td style="padding:32px 44px 0">
-        <span style="font-size:18px;font-weight:800;color:#09090b;letter-spacing:-0.5px">Verumen</span>
+      <!-- Header strip: V tile + wordmark, page title on the right -->
+      <tr><td style="padding:0 20px;height:44px;border-bottom:1px solid #27272a">
+        <table width="100%" cellpadding="0" cellspacing="0" role="presentation"><tr>
+          <td style="width:26px;padding:9px 0">
+            <table cellpadding="0" cellspacing="0" role="presentation"><tr>
+              <td align="center" valign="middle" style="width:24px;height:24px;background:#09090b;border:1px solid #27272a;border-radius:6px;font-family:${EMAIL_MONO};font-size:14px;font-weight:700;line-height:24px;color:#10b981;text-shadow:0 0 8px rgba(16,185,129,0.7)">V</td>
+            </tr></table>
+          </td>
+          <td style="padding-left:10px;font-family:${EMAIL_MONO};font-size:11px;font-weight:600;letter-spacing:3px;text-transform:uppercase;color:#f4f4f5">Verumen</td>
+          <td align="right" style="font-family:${EMAIL_MONO};font-size:10px;letter-spacing:2px;text-transform:uppercase;color:#71717a">
+            <span style="color:#10b981">&#9679;</span>&nbsp; ${title}
+          </td>
+        </tr></table>
       </td></tr>
 
       <!-- Content -->
-      <tr><td style="padding:28px 44px 36px">
-        <table width="100%" cellpadding="0" cellspacing="0">
-          <tr><td style="padding-bottom:12px">
-            <p style="margin:0;font-size:24px;font-weight:700;color:#09090b;line-height:1.25">${heading}</p>
-          </td></tr>
-          <tr><td style="padding-bottom:36px">
-            <p style="margin:0;font-size:15px;color:#71717a;line-height:1.7">${body}</p>
-          </td></tr>
-          <tr><td align="center" style="padding-bottom:36px">
-            <a href="${buttonUrl}" style="display:inline-block;background:#0284c7;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;padding:15px 40px;border-radius:10px;letter-spacing:0.1px">${buttonText}</a>
-          </td></tr>
-          <tr><td style="border-top:1px solid #f0f0f0;padding-top:24px">
-            <p style="margin:0;font-size:12px;color:#a1a1aa;line-height:1.7">${footerNote}<br/>Or copy this link:<br/><span style="color:#71717a;word-break:break-all">${buttonUrl}</span></p>
-          </td></tr>
-        </table>
+      <tr><td style="padding:30px 28px 8px">
+        <p style="margin:0 0 12px;font-size:20px;font-weight:600;color:#fafafa;line-height:1.3;letter-spacing:-0.2px">${heading}</p>
+        <p style="margin:0;font-size:14px;color:#a1a1aa;line-height:1.7">${body}</p>
       </td></tr>
 
-      <!-- Card footer -->
-      <tr><td style="background:#fafafa;border-top:1px solid #f0f0f0;padding:16px 44px">
-        <p style="margin:0;font-size:11px;color:#a1a1aa">© ${year} Verumen &nbsp;·&nbsp; You received this email because of activity on your Verumen account.</p>
+      <!-- Button: outlined emerald, like the site's primary buttons -->
+      <tr><td style="padding:26px 28px 30px">
+        <table cellpadding="0" cellspacing="0" role="presentation"><tr>
+          <td style="background:#0c2b22;border:1px solid #17694f;border-radius:8px">
+            <a href="${buttonUrl}" style="display:inline-block;padding:11px 22px;font-family:${EMAIL_MONO};font-size:13px;font-weight:600;color:#6ee7b7;text-decoration:none;letter-spacing:0.3px">${buttonText} &rarr;</a>
+          </td>
+        </tr></table>
+      </td></tr>
+
+      <!-- Note + copyable link -->
+      <tr><td style="padding:20px 28px 26px;border-top:1px solid #27272a">
+        <p style="margin:0 0 16px;font-size:12px;color:#71717a;line-height:1.7">${footerNote}</p>
+        <p style="margin:0 0 6px;font-family:${EMAIL_MONO};font-size:10px;letter-spacing:2px;text-transform:uppercase;color:#52525b">Or copy this link</p>
+        <p style="margin:0;padding:9px 11px;background:#09090b;border:1px solid #27272a;border-radius:6px;font-family:${EMAIL_MONO};font-size:11px;line-height:1.6;color:#a1a1aa;word-break:break-all">${buttonUrl}</p>
+      </td></tr>
+    </table>
+
+    <!-- Footer -->
+    <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="max-width:520px">
+      <tr><td align="center" style="padding:20px 12px 0;font-family:${EMAIL_MONO};font-size:10px;line-height:1.8;letter-spacing:1px;color:#52525b">
+        &copy; ${year} VERUMEN<br/>You received this email because of activity on your Verumen account.
       </td></tr>
     </table>
 
@@ -64,15 +94,15 @@ function buildEmail({ title, heading, body, buttonText, buttonUrl, footerNote })
 // Single source for every email's wording. Real sends and the admin preview both render
 // from here, so a preview always matches what users actually receive.
 const escHtml = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const strong = v => `<strong style="color:#09090b;font-weight:600">${escHtml(v)}</strong>`;
+const strong = v => `<strong style="color:#fafafa;font-weight:600">${escHtml(v)}</strong>`;
 const EMAIL_TEMPLATES = {
   welcome: {
     label: 'Welcome (registration)',
     build: ({ username, url }) => ({
       subject: 'Verify your Verumen email address',
-      title: 'Verify your email', heading: 'Welcome to Verumen!',
+      title: 'Verify email', heading: 'Welcome to Verumen',
       body: `Your account (${strong(username)}) has been created. Click below to verify your email address and confirm it's yours.`,
-      buttonText: 'Verify Email', buttonUrl: url,
+      buttonText: 'Verify email', buttonUrl: url,
       footerNote: "This link expires in 24 hours. If you didn't create this account, you can safely ignore this email.",
     }),
   },
@@ -80,9 +110,9 @@ const EMAIL_TEMPLATES = {
     label: 'Verify Email (admin)',
     build: ({ username, url }) => ({
       subject: 'Verify your Verumen email address',
-      title: 'Verify your email', heading: 'Verify your email',
+      title: 'Verify email', heading: 'Verify your email',
       body: `An administrator has linked this email address to your Verumen account (${strong(username)}). Click below to confirm it's yours.`,
-      buttonText: 'Verify Email', buttonUrl: url,
+      buttonText: 'Verify email', buttonUrl: url,
       footerNote: "This link expires in 24 hours. If you weren't expecting this, you can safely ignore it.",
     }),
   },
@@ -90,9 +120,9 @@ const EMAIL_TEMPLATES = {
     label: 'Confirm New Email (self)',
     build: ({ username, url }) => ({
       subject: 'Confirm your new Verumen email address',
-      title: 'Confirm your new email', heading: 'Confirm your new email',
+      title: 'Confirm email', heading: 'Confirm your new email',
       body: `You asked to use this address for your Verumen account (${strong(username)}). Click below to confirm it.`,
-      buttonText: 'Confirm Email', buttonUrl: url,
+      buttonText: 'Confirm email', buttonUrl: url,
       footerNote: "This link expires in 24 hours. If you didn't request this, you can safely ignore it — your email won't change.",
     }),
   },
@@ -100,7 +130,7 @@ const EMAIL_TEMPLATES = {
     label: 'Email Change Notice (old address)',
     build: ({ username, newEmail }) => ({
       subject: 'Your Verumen email address is being changed',
-      title: 'Email change requested', heading: 'Email change requested',
+      title: 'Email change', heading: 'Email change requested',
       body: `Someone signed in to your Verumen account (${strong(username)}) and asked to change its email to ${strong(newEmail)}. Nothing changes until that address is confirmed. If this wasn't you, change your password right away.`,
       buttonText: 'Go to Verumen', buttonUrl: APP_URL,
       footerNote: 'If you made this request, no action is needed.',
@@ -110,9 +140,9 @@ const EMAIL_TEMPLATES = {
     label: 'Password Reset (self)',
     build: ({ url }) => ({
       subject: 'Reset your Verumen password',
-      title: 'Reset your password', heading: 'Reset your password',
+      title: 'Password reset', heading: 'Reset your password',
       body: "Someone requested a password reset for the Verumen account associated with this email. If this wasn't you, you can safely ignore this email.",
-      buttonText: 'Reset Password', buttonUrl: url,
+      buttonText: 'Reset password', buttonUrl: url,
       footerNote: 'This link expires in 10 minutes.',
     }),
   },
@@ -120,9 +150,9 @@ const EMAIL_TEMPLATES = {
     label: 'Password Reset (admin)',
     build: ({ url }) => ({
       subject: 'Reset your Verumen password',
-      title: 'Reset your password', heading: 'Reset your password',
+      title: 'Password reset', heading: 'Reset your password',
       body: 'An administrator has sent you a password reset link for your Verumen account.',
-      buttonText: 'Reset Password', buttonUrl: url,
+      buttonText: 'Reset password', buttonUrl: url,
       footerNote: 'This link expires in 10 minutes.',
     }),
   },

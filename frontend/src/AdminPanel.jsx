@@ -18,9 +18,9 @@ const TAB_MAP = {
 // Admin sections, listed in the right-hand selector
 const SECTIONS = [
   { key: 'overview', label: 'Overview', path: '/adminpanel' },
-  { key: 'users', label: 'Users', path: '/adminpanel/users' },
-  { key: 'announcements', label: 'Announcements', path: '/adminpanel/announcements' },
   { key: 'database', label: 'Database', path: '/adminpanel/database' },
+  { key: 'users', label: 'User Management', path: '/adminpanel/users' },
+  { key: 'announcements', label: 'Announcements', path: '/adminpanel/announcements' },
   { key: 'log', label: 'Log', path: '/adminpanel/log' },
 ];
 
@@ -411,7 +411,7 @@ export default function AdminPanel({ authUsername }) {
       )}
 
 
-      <div className="max-w-5xl mx-auto px-6 py-8 flex gap-4 items-start">
+      <div className="max-w-5xl mx-auto px-6 py-8 flex flex-col lg:flex-row gap-4 items-stretch lg:items-start">
       <div className="flex-1 min-w-0">
 
 
@@ -933,8 +933,9 @@ export default function AdminPanel({ authUsername }) {
         )}
       </div>
 
-      {/* Section selector (order-first puts it on the left) */}
-      <aside className={`hidden lg:flex flex-col gap-4 order-first w-60 shrink-0 ${tab === 'database' ? '' : 'sticky top-8'}`}>
+      {/* Section selector: on the left from lg up (order-first); above the content on smaller screens,
+          since it's the only admin navigation (the top bar entry is a plain link) */}
+      <aside className={`flex flex-col gap-4 order-first w-full lg:w-60 shrink-0 ${tab === 'database' ? '' : 'lg:sticky lg:top-8'}`}>
         <Panel title="Sections" flush>
           <nav className="divide-y divide-zinc-800/70">
             {SECTIONS.map(sec => {
@@ -953,7 +954,7 @@ export default function AdminPanel({ authUsername }) {
             })}
           </nav>
         </Panel>
-        {tab === 'database' && dbSidebar}
+        {tab === 'database' && <div className="hidden lg:block">{dbSidebar}</div>}
       </aside>
       </div>
     </div>

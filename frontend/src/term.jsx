@@ -21,6 +21,16 @@ export function Dot({ className = 'bg-emerald-500 shadow-[0_0_6px_rgba(16,185,12
   return <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${className}`} />;
 }
 
+// Brand mark: the emerald "V" tile (same as the favicon) next to a mono VERUMEN wordmark
+export function BrandMark({ className = '' }) {
+  return (
+    <span className={`flex items-center gap-2.5 select-none ${className}`}>
+      <span className="w-7 h-7 rounded-md border border-zinc-800 bg-zinc-950 flex items-center justify-center font-mono font-bold text-[15px] leading-none text-emerald-400 [text-shadow:0_0_8px_rgba(16,185,129,0.7)]" aria-hidden="true">V</span>
+      <span className="font-mono text-[12px] font-semibold uppercase tracking-[0.25em] text-zinc-100">Verumen</span>
+    </span>
+  );
+}
+
 // Panel: card with a header strip. `right` sits at the right end of the strip; `flush` drops the body padding.
 export function Panel({ title, right, className = '', bodyClassName = '', flush = false, children }) {
   return (
