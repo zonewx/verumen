@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import apiCache from './apiCache';
 import { getToken } from './tokenStore';
-import { card, input, btnSecondarySm } from './ui';
+import { Panel, TermLoading, termBtn, termInput } from './term';
 import { IconRefresh, IconSearch } from './icons';
 
 // Readable names for the actions the server records. Unknown actions fall back to the raw name.
@@ -86,57 +86,56 @@ export default function ModLog() {
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-48 max-w-sm">
           <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500"><IconSearch size={14} /></span>
-          <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search by user, action or details…" className={`${input} pl-9`} />
+          <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search by user, action or details…" className={`${termInput} pl-9`} />
         </div>
-        <p className="text-xs text-zinc-400">
+        <p className="font-mono text-[11px] text-zinc-500">
           {entries ? `${rows.length}${q ? ` of ${entries.length}` : ''} entr${rows.length === 1 ? 'y' : 'ies'}` : ''}
         </p>
-        <button onClick={refresh} disabled={loading} className={`${btnSecondarySm} inline-flex items-center gap-1.5 ml-auto`}>
-          <IconRefresh size={12} className={loading ? 'animate-spin' : ''} />Refresh
+        <button onClick={refresh} disabled={loading} className={`${termBtn} ml-auto`}>
+          <IconRefresh size={11} className={loading ? 'animate-spin' : ''} />refresh
         </button>
       </div>
 
-      {error && <p className="text-xs text-red-400">{error}</p>}
+      {error && <p className="font-mono text-[11px] text-red-400">{error}</p>}
 
-      <div className={`${card} overflow-hidden`}>
+      <Panel title="Staff actions" right="latest 200" flush>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-zinc-900 border-b border-zinc-700">
+            <thead className="border-b border-zinc-800/90">
               <tr>
                 {['When', 'By', 'Action', 'Target', 'Details'].map(h => (
-                  <th key={h} className="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-zinc-400 whitespace-nowrap">{h}</th>
+                  <th key={h} className="px-4 py-2 text-left font-mono text-[10px] font-normal uppercase tracking-[0.15em] text-zinc-500 whitespace-nowrap">{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {entries === null || (loading && !entries.length) ? (
-                <tr><td colSpan="5" className="px-4 py-10 text-center"><span className="inline-block w-5 h-5 border-2 border-zinc-500 border-t-transparent rounded-full animate-spin" /></td></tr>
+                <tr><td colSpan="5"><TermLoading /></td></tr>
               ) : rows.length === 0 ? (
-                <tr><td colSpan="5" className="px-4 py-10 text-center text-sm text-zinc-400">{q ? 'No entries match your search.' : 'No staff actions logged yet.'}</td></tr>
+                <tr><td colSpan="5" className="px-4 py-10 text-center font-mono text-[11px] text-zinc-500">{q ? 'no entries match your search' : 'no staff actions logged yet'}</td></tr>
               ) : rows.map((e, i) => {
                 const { label, tone } = describe(e.action);
                 const when = e.createdAt ? new Date(e.createdAt) : null;
                 const valid = when && !isNaN(when);
                 return (
-                  <tr key={e.id ?? i} className="border-t border-zinc-700 hover:bg-zinc-700/20 align-top">
-                    <td className="px-4 py-3 text-xs whitespace-nowrap" title={valid ? when.toLocaleString() : ''}>
+                  <tr key={e.id ?? i} className="border-t border-zinc-800/70 hover:bg-zinc-900/60 align-top">
+                    <td className="px-4 py-2.5 text-xs whitespace-nowrap" title={valid ? when.toLocaleString() : ''}>
                       <span className="text-zinc-200">{valid ? (loadedAt ? timeAgo(when, loadedAt) : when.toLocaleDateString()) : '—'}</span>
                       {valid && <span className="block text-zinc-500 font-mono mt-0.5">{when.toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}</span>}
                     </td>
-                    <td className="px-4 py-3 text-xs font-semibold text-sky-400 whitespace-nowrap">{e.moderator || '—'}</td>
-                    <td className="px-4 py-3 text-xs text-zinc-200 whitespace-nowrap">
+                    <td className="px-4 py-2.5 text-xs font-mono text-sky-300 whitespace-nowrap">{e.moderator || '—'}</td>
+                    <td className="px-4 py-2.5 text-xs text-zinc-200 whitespace-nowrap">
                       <span className="inline-flex items-center gap-2"><span className={`w-1.5 h-1.5 rounded-full shrink-0 ${TONE_DOT[tone]}`} />{label}</span>
                     </td>
-                    <td className="px-4 py-3 text-xs font-mono text-zinc-300 whitespace-nowrap">{e.targetUser && e.targetUser !== '-' ? e.targetUser : '—'}</td>
-                    <td className="px-4 py-3 text-xs text-zinc-400 break-words min-w-40">{e.details || '—'}</td>
+                    <td className="px-4 py-2.5 text-xs font-mono text-zinc-300 whitespace-nowrap">{e.targetUser && e.targetUser !== '-' ? e.targetUser : '—'}</td>
+                    <td className="px-4 py-2.5 text-xs text-zinc-400 break-words min-w-40">{e.details || '—'}</td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
         </div>
-      </div>
-      <p className="text-xs text-zinc-500">Shows the most recent 200 staff actions.</p>
+      </Panel>
     </div>
   );
 }

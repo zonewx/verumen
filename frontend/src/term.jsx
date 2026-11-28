@@ -1,0 +1,96 @@
+import { useEffect, useRef, useState } from 'react';
+
+// ── Terminal design language ─────────────────────────────────────────────────
+// Dark translucent panels with a monospace header strip, mono labels and values, compact outlined controls,
+// and emerald accents. Matches the login card and the ASCII backdrop.
+
+const btnBase = 'inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-md border font-mono text-[11px] transition disabled:opacity-40 disabled:cursor-not-allowed shrink-0';
+export const termBtn = `${btnBase} border-zinc-800 bg-zinc-900/70 text-zinc-300 hover:border-zinc-600 hover:text-white`;
+export const termBtnGo = `${btnBase} border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20 hover:text-emerald-200`;
+export const termBtnDanger = `${btnBase} border-red-500/40 bg-red-500/10 text-red-300 hover:bg-red-500/20 hover:text-red-200`;
+
+export const termInput = 'w-full px-3 py-2 rounded-lg border text-sm outline-none transition bg-zinc-900/70 border-zinc-800 text-white placeholder-zinc-600 focus:border-emerald-500/40 focus:ring-2 focus:ring-emerald-500/10';
+// Hides the browser's number spinner, which renders as a bright white box on dark inputs
+export const noSpinner = '[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none';
+
+export const termCard = 'rounded-xl border border-zinc-800/90 bg-zinc-950/70 shadow-xl shadow-black/30';
+export const termLabel = 'block font-mono text-[10px] uppercase tracking-[0.15em] text-zinc-500 mb-1.5';
+export const termStrip = 'flex items-center justify-between gap-3 px-4 h-9 border-b border-zinc-800/90 font-mono text-[10px] uppercase tracking-[0.2em] select-none';
+
+export function Dot({ className = 'bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.8)]' }) {
+  return <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${className}`} />;
+}
+
+// Panel: card with a header strip. `right` sits at the right end of the strip; `flush` drops the body padding.
+export function Panel({ title, right, className = '', bodyClassName = '', flush = false, children }) {
+  return (
+    <section className={`${termCard} overflow-hidden ${className}`}>
+      <header className={termStrip}>
+        <span className="flex items-center gap-2 text-zinc-300 min-w-0"><Dot /><span className="truncate">{title}</span></span>
+        {right && <span className="flex items-center gap-3 text-zinc-500 normal-case tracking-normal text-[11px] shrink-0">{right}</span>}
+      </header>
+      <div className={`${flush ? '' : 'p-4'} ${bodyClassName}`}>{children}</div>
+    </section>
+  );
+}
+
+// Stat: small uppercase mono label over a mono value
+export function Stat({ label, value, big = false }) {
+  return (
+    <div className="rounded-lg border border-zinc-800/80 bg-zinc-900/60 px-3 py-2.5">
+      <p className="font-mono text-[10px] uppercase tracking-[0.15em] text-zinc-500 mb-1">{label}</p>
+      <p className={`font-mono text-zinc-100 ${big ? 'text-2xl' : 'text-sm'}`}>{value}</p>
+    </div>
+  );
+}
+
+// AsciiBar: [#####.......] progress bar that fills the width of its container
+export function AsciiBar({ pct, color = 'text-emerald-400', className = '' }) {
+  const ref = useRef(null);
+  const [cells, setCells] = useState(40);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const probe = document.createElement('span');
+    probe.textContent = '#'.repeat(10);
+    probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre';
+    el.appendChild(probe);
+    const ro = new ResizeObserver(() => {
+      const charW = probe.getBoundingClientRect().width / 10 || 7.2;
+      setCells(Math.max(8, Math.floor(el.clientWidth / charW) - 2)); // minus the two brackets
+    });
+    ro.observe(el);
+    return () => { ro.disconnect(); probe.remove(); };
+  }, []);
+  const filled = Math.max(0, Math.min(cells, Math.round((pct / 100) * cells)));
+  return (
+    <p ref={ref} className={`relative font-mono text-xs leading-none whitespace-nowrap overflow-hidden select-none ${className}`} aria-hidden="true">
+      <span className="text-zinc-600">[</span>
+      <span className={color}>{'#'.repeat(filled)}</span>
+      <span className="text-zinc-700">{'.'.repeat(cells - filled)}</span>
+      <span className="text-zinc-600">]</span>
+    </p>
+  );
+}
+
+// Loading: pulsing emerald dot and a mono label, in place of spinners
+export function TermLoading({ label = 'loading…', className = 'py-10' }) {
+  return (
+    <p className={`flex items-center justify-center gap-2 font-mono text-[11px] text-zinc-500 ${className}`}>
+      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />{label}
+    </p>
+  );
+}
+
+// Badge: small mono tag; tone picks the colour
+const BADGE_TONES = {
+  zinc: 'border-zinc-700 bg-zinc-800/60 text-zinc-300',
+  red: 'border-red-500/40 bg-red-500/10 text-red-300',
+  blue: 'border-sky-500/40 bg-sky-500/10 text-sky-300',
+  orange: 'border-orange-500/40 bg-orange-500/10 text-orange-300',
+  green: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
+  amber: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
+};
+export function Badge({ tone = 'zinc', children }) {
+  return <span className={`inline-flex items-center px-1.5 py-px rounded border font-mono text-[10px] uppercase tracking-wider ${BADGE_TONES[tone] || BADGE_TONES.zinc}`}>{children}</span>;
+}

@@ -1191,6 +1191,8 @@ app.get('/api/admin/db/tables', requireAdmin, async (req, res) => {
   res.json(counts);
 });
 
+// Admin table search: tables up to this many rows are scanned in full; larger ones are matched by Postgres
+const DB_SEARCH_SCAN_MAX = 5000;
 app.get('/api/admin/db/table/:name', requireAdmin, async (req, res) => {
   const { name } = req.params;
   if (!DB_TABLES.includes(name)) return res.status(400).json({ error: 'Unknown table' });
@@ -1198,9 +1200,53 @@ app.get('/api/admin/db/table/:name', requireAdmin, async (req, res) => {
   const limit = 50;
   const filterCol = req.query.filter_col;
   const filterVal = req.query.filter_val;
-  let query = db.from(name).select('*', { count: 'exact' });
-  if (filterCol && filterVal && /^[a-z_]+$/.test(filterCol)) query = query.eq(filterCol, filterVal);
-  const { data, error, count } = await query.range(page * limit, page * limit + limit - 1);
+  const hasFilter = filterCol && filterVal && /^[a-z_]+$/.test(filterCol);
+  const q = String(req.query.q || '').trim().slice(0, 100);
+  const base = (sel, opts) => { let x = db.from(name).select(sel, opts); return hasFilter ? x.eq(filterCol, filterVal) : x; };
+
+  if (q) {
+    // Search across the whole table, not just one page
+    const { count: n, error: cErr } = await base('*', { count: 'exact', head: true });
+    if (cErr) return res.status(500).json({ error: cErr.message });
+    // The query is split into words, and a row matches when every word appears somewhere in it, in any order
+    // and with anything in between: "karambit lore" finds "★ Karambit | Lore (Field-Tested)".
+    const words = [...new Set(q.toLowerCase().split(/[\s|]+/).filter(Boolean))].slice(0, 8);
+    if (!words.length) return res.json({ rows: [], total: 0, page, limit, searched: true });
+    if ((n || 0) <= DB_SEARCH_SCAN_MAX) {
+      // Small table: load every row and match any column (uuids, numbers and JSON included), as the UI displays them
+      const all = [];
+      for (let from = 0; from < (n || 0); from += 1000) {
+        const { data, error } = await base('*').range(from, Math.min(from + 999, n - 1));
+        if (error) return res.status(500).json({ error: error.message });
+        all.push(...data);
+      }
+      const asText = v => (v !== null && typeof v === 'object') ? JSON.stringify(v) : String(v);
+      const hits = all.filter(r => {
+        const hay = Object.values(r).filter(v => v !== null).map(v => asText(v).toLowerCase()).join('\n');
+        return words.every(w => hay.includes(w));
+      });
+      return res.json({ rows: hits.slice(page * limit, page * limit + limit), total: hits.length, page, limit, searched: true });
+    }
+    // Large table: let Postgres match with ILIKE on the text columns, found from a sample of rows
+    // (uuid, timestamp, number and JSON columns can't be ILIKE-matched without a cast, so they're skipped)
+    const { data: sample, error: sErr } = await base('*').limit(50);
+    if (sErr) return res.status(500).json({ error: sErr.message });
+    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const tsRe = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2})?/;
+    const cols = Object.keys(sample?.[0] || {}).filter(c => /^[a-z_][a-z0-9_]*$/.test(c) &&
+      sample.some(r => typeof r[c] === 'string' && !uuidRe.test(r[c]) && !tsRe.test(r[c])));
+    // Characters with meaning in PostgREST's or=() syntax or in LIKE patterns split words, like spaces do
+    const terms = [...new Set(words.flatMap(w => w.split(/[*,()"\\%_]+/)).filter(Boolean))];
+    if (!cols.length || !terms.length) return res.json({ rows: [], total: 0, page, limit, searched: true });
+    // One or() per word: a word may match any text column, and every word has to match (the or() filters are ANDed)
+    let query = base('*', { count: 'exact' });
+    for (const t of terms) query = query.or(cols.map(c => `${c}.ilike.*${t}*`).join(','));
+    const { data, error, count } = await query.range(page * limit, page * limit + limit - 1);
+    if (error) return res.status(500).json({ error: error.message });
+    return res.json({ rows: data, total: count, page, limit, searched: true });
+  }
+
+  const { data, error, count } = await base('*', { count: 'exact' }).range(page * limit, page * limit + limit - 1);
   if (error) return res.status(500).json({ error: error.message });
   res.json({ rows: data, total: count, page, limit });
 });

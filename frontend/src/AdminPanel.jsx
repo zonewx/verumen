@@ -1,11 +1,12 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { getToken } from './tokenStore';
-import { useLocation } from 'react-router-dom';
+import { useLocation, Link } from 'react-router-dom';
 import apiCache from './apiCache';
 import { flash } from './flash';
-import { card, input, btnPrimarySm, btnSecondarySm, btnDangerSm, btnConfirmSm, contentColumn } from './ui';
-import { IconX, IconRefresh } from './icons';
+import { IconX, IconRefresh, IconSearch } from './icons';
 import ModLog from './ModLog';
+import { Panel, Stat, AsciiBar, TermLoading, Badge, Dot, termBtn, termBtnGo, termBtnDanger, termInput, termCard, termLabel, termStrip, noSpinner } from './term';
+
 
 const TAB_MAP = {
   '': 'overview', 'overview': 'overview', 'database': 'database',
@@ -14,6 +15,15 @@ const TAB_MAP = {
   'log': 'log',
 };
 
+// Admin sections, listed in the right-hand selector
+const SECTIONS = [
+  { key: 'overview', label: 'Overview', path: '/adminpanel' },
+  { key: 'users', label: 'Users', path: '/adminpanel/users' },
+  { key: 'announcements', label: 'Announcements', path: '/adminpanel/announcements' },
+  { key: 'database', label: 'Database', path: '/adminpanel/database' },
+  { key: 'log', label: 'Log', path: '/adminpanel/log' },
+];
+
 export default function AdminPanel({ authUsername }) {
   const { pathname } = useLocation();
   const tab = TAB_MAP[pathname.replace(/^\/adminpanel\/?/, '')] ?? 'overview';
@@ -21,6 +31,7 @@ export default function AdminPanel({ authUsername }) {
   const [announcements, setAnnouncements] = useState(() => apiCache.get('/api/announcements') || []);
   const [loading, setLoading] = useState(!apiCache.has('/api/admin/stats'));
   const [emailTemplates, setEmailTemplates] = useState([]);
+  const [annOpen, setAnnOpen] = useState(false); // overview: active announcements row
   useEffect(() => {
     const tok = getToken();
     fetch('/api/admin/email-templates', { headers: { Authorization: `Bearer ${tok}` } })
@@ -67,6 +78,8 @@ export default function AdminPanel({ authUsername }) {
   const [tableUserFilter, setTableUserFilter] = useState('');
   const [tableProfiles, setTableProfiles] = useState(null);
   const tableScrollRef = useRef(null);
+  const tableSearchRef = useRef(''); // search term the table data was fetched with
+  const tableReqSeq = useRef(0);
 
   const token = getToken();
   const h = { 'Content-Type': 'application/json', ...(token ? { 'Authorization': `Bearer ${token}` } : {}) };
@@ -96,17 +109,36 @@ export default function AdminPanel({ authUsername }) {
   useEffect(() => { fetchStats(); fetchDbSize(); }, []);
   useEffect(() => { if (tab === 'database') { fetchDbTables(); fetchDbSize(); } }, [tab]);
 
+  // Database table "fullscreen" popout: closes with Esc, and whenever the table or tab changes
+  const [tableFull, setTableFull] = useState(false);
+  useEffect(() => { setTableFull(false); }, [selectedTable, tab]);
+  const [tableSearch, setTableSearch] = useState('');
+  useEffect(() => {
+    const q = tableSearch.trim();
+    if (!selectedTable || selectedTable === '__storage__' || q === tableSearchRef.current) return;
+    const t = setTimeout(() => { tableSearchRef.current = q; setTablePage(0); fetchTableData(selectedTable, 0, tableUserFilter); }, 300);
+    return () => clearTimeout(t);
+  }, [tableSearch]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!tableFull) return;
+    const onKey = e => { if (e.key === 'Escape') setTableFull(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [tableFull]);
+
   useEffect(() => {
     const el = tableScrollRef.current;
     if (!el) return;
     const handler = e => {
       if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      // Only turn vertical wheel into sideways scroll when the table has no vertical overflow (e.g. not in fullscreen)
+      if (el.scrollHeight > el.clientHeight + 1) return;
       e.preventDefault();
       el.scrollLeft += e.deltaY;
     };
     el.addEventListener('wheel', handler, { passive: false });
     return () => el.removeEventListener('wheel', handler);
-  }, [tableData, selectedTable]);
+  }, [tableData, selectedTable, tableFull]);
 
   const deleteUser = (username) => {
     setDeleteModal(username);
@@ -245,13 +277,16 @@ export default function AdminPanel({ authUsername }) {
   }, []);
 
   const fetchTableData = useCallback(async (name, page = 0, userId = '') => {
+    const seq = ++tableReqSeq.current; // only the latest request may update the table
     setTableLoading(true);
     const tok = getToken();
     const headers = { 'Content-Type': 'application/json', ...(tok ? { 'Authorization': `Bearer ${tok}` } : {}) };
     const params = new URLSearchParams({ page: String(page) });
     if (userId) { params.set('filter_col', 'user_id'); params.set('filter_val', userId); }
+    if (tableSearchRef.current) params.set('q', tableSearchRef.current); // searched server-side across every page
     const res = await fetch(`/api/admin/db/table/${name}?${params}`, { headers });
     const data = await res.json();
+    if (seq !== tableReqSeq.current) return;
     setTableLoading(false);
     if (!data.error) {
       setTableData(data);
@@ -270,165 +305,236 @@ export default function AdminPanel({ authUsername }) {
     }
   }, []);
 
+  // Announcement tones: tinted border and background, matching the terminal panels
   const typeColors = {
-    info: 'bg-blue-900/40 text-blue-400 border-blue-800',
-    warning: 'bg-yellow-900/40 text-yellow-400 border-yellow-800',
-    success: 'bg-green-900/40 text-green-400 border-green-800',
-    error: 'bg-red-900/40 text-red-400 border-red-800',
+    info: 'bg-sky-500/10 text-sky-300 border-sky-500/30',
+    warning: 'bg-amber-500/10 text-amber-300 border-amber-500/30',
+    success: 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30',
+    error: 'bg-red-500/10 text-red-300 border-red-500/30',
   };
+  const typeDot = { info: 'bg-sky-400', warning: 'bg-amber-400', success: 'bg-emerald-400', error: 'bg-red-400' };
+
+  // Text shown for a table cell; objects (jsonb columns) are shown as JSON instead of [object Object]
+  const cellText = v => (v !== null && typeof v === 'object') ? JSON.stringify(v) : String(v);
+  const visibleRows = tableData?.rows || []; // already filtered by the server when searching
+
+  // Database tab: storage summary and table list. Shown in the left column on wide screens, inline otherwise.
+  const dbSidebar = (
+    <div className="flex flex-col gap-4">
+
+    {/* Compact storage summary — clickable */}
+    <button
+      onClick={() => { setSelectedTable('__storage__'); setTableData(null); }}
+      className={`${termCard} w-full text-left overflow-hidden transition ${selectedTable === '__storage__' ? 'border-emerald-500/40' : 'hover:border-zinc-700'}`}
+    >
+      <div className={termStrip}>
+        <p className="flex items-center gap-2 text-zinc-300"><Dot />Storage</p>
+        <span
+          role="button"
+          onClick={e => { e.stopPropagation(); fetchDbSize(); }}
+          className="normal-case tracking-normal text-[11px] text-zinc-500 hover:text-zinc-200 transition"
+        >refresh</span>
+      </div>
+      {dbSizeLoading ? (
+        <TermLoading className="py-4" />
+      ) : dbSize ? (() => {
+        const FREE_TIER_BYTES = 500 * 1024 * 1024;
+        const usedPct = Math.min(100, (dbSize.dbSizeBytes / FREE_TIER_BYTES) * 100);
+        const barColor = usedPct > 80 ? 'text-red-400' : usedPct > 60 ? 'text-amber-400' : 'text-emerald-400';
+        return (
+          <div className="px-4 py-3">
+            <div className="flex items-baseline justify-between mb-2 font-mono">
+              <span className="text-lg text-white">{dbSize.dbSizePretty}</span>
+              <span className="text-[11px] text-zinc-500">/ 500 MB · {usedPct.toFixed(1)}%</span>
+            </div>
+            <AsciiBar pct={usedPct} color={barColor} />
+          </div>
+        );
+      })() : (
+        <p className="px-4 py-3 font-mono text-[11px] text-zinc-500">storage stats unavailable</p>
+      )}
+    </button>
+
+    {/* Table list */}
+    <div className={`${termCard} overflow-hidden`}>
+      <div className={termStrip}>
+        <p className="flex items-center gap-2 text-zinc-300"><Dot />Tables</p>
+      </div>
+      {dbTablesLoading ? (
+        <TermLoading className="py-8" />
+      ) : (() => {
+        const sizeMap = {};
+        (dbSize?.tables || []).forEach(t => { sizeMap[t.name] = t.size; });
+        return (
+          <div className="divide-y divide-zinc-800/70">
+            {dbTables.map(t => (
+              <button
+                key={t.table}
+                onClick={() => { setSelectedTable(t.table); setTablePage(0); setTableData(null); setTableUserFilter(''); setTableSearch(''); tableSearchRef.current = ''; fetchTableData(t.table, 0, ''); }}
+                className={`w-full flex items-center justify-between px-4 py-2 text-left transition ${selectedTable === t.table ? 'bg-emerald-500/10 text-emerald-200 shadow-[inset_2px_0_0_rgba(16,185,129,0.8)]' : 'text-zinc-300 hover:bg-zinc-900/60 hover:text-white'}`}
+              >
+                <span className="font-mono text-xs truncate">{t.table}</span>
+                <div className="flex flex-col items-end ml-2 shrink-0">
+                  <span className={`font-mono text-[11px] tabular-nums ${selectedTable === t.table ? 'text-emerald-200/80' : 'text-zinc-400'}`}>
+                    {t.rows === null ? '—' : t.rows.toLocaleString()} rows
+                  </span>
+                  {sizeMap[t.table] && (
+                    <span className="font-mono text-[11px] text-zinc-600 tabular-nums">{sizeMap[t.table]}</span>
+                  )}
+                </div>
+              </button>
+            ))}
+          </div>
+        );
+      })()}
+    </div>
+    </div>
+  );
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto">
       {/* Delete user modal */}
       {deleteModal && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60" onClick={() => setDeleteModal(null)}>
-          <div className={`bg-zinc-800 border-zinc-700 border rounded-2xl p-6 w-80 shadow-2xl`} onClick={e => e.stopPropagation()}>
-            <h3 className="font-bold mb-1">Delete user</h3>
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 backdrop-blur-sm" onClick={() => setDeleteModal(null)}>
+          <div className={`${termCard} bg-zinc-950/95 backdrop-blur-md p-5 w-80 shadow-2xl`} onClick={e => e.stopPropagation()}>
+            <h3 className="font-mono text-[11px] uppercase tracking-[0.2em] text-red-300 mb-3 flex items-center gap-2"><Dot className="bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.8)]" />Delete user</h3>
             <p className={`text-sm mb-1 text-zinc-400`}>This will permanently delete <span className="font-semibold text-white">{deleteModal}</span> and all their data.</p>
             <p className={`text-sm mb-4 text-zinc-300`}>Enter your password to confirm.</p>
-            <input type="password" value={deletePw} onChange={e => setDeletePw(e.target.value)} onKeyDown={e => e.key === 'Enter' && confirmDeleteUser()} placeholder="Your password" className={`${input} mb-2`} autoFocus />
+            <input type="password" value={deletePw} onChange={e => setDeletePw(e.target.value)} onKeyDown={e => e.key === 'Enter' && confirmDeleteUser()} placeholder="Your password" className={`${termInput} mb-2`} autoFocus />
             {deleteError && <p className="text-xs text-red-400 mb-2">{deleteError}</p>}
             <div className="flex gap-2 mt-1">
-              <button onClick={confirmDeleteUser} className={btnDangerSm + ' flex-1 py-2'}>Delete</button>
-              <button onClick={() => setDeleteModal(null)} className={btnSecondarySm + ' flex-1 py-2'}>Cancel</button>
+              <button onClick={confirmDeleteUser} className={termBtnDanger + ' flex-1 py-1.5'}>Delete</button>
+              <button onClick={() => setDeleteModal(null)} className={termBtn + ' flex-1 py-1.5'}>Cancel</button>
             </div>
           </div>
         </div>
       )}
 
 
-      <div className={`${contentColumn} px-6 py-8`}>
+      <div className="max-w-5xl mx-auto px-6 py-8 flex gap-4 items-start">
+      <div className="flex-1 min-w-0">
 
 
         {loading && tab === 'overview' ? (
-          <div className="flex flex-col items-center justify-center py-20 gap-4">
-            <div className="w-8 h-8 border-4 border-red-500 border-t-transparent rounded-full animate-spin"/>
-            <p className={`text-sm text-zinc-400`}>Loading admin data...</p>
+          <div className="flex flex-col items-center justify-center py-20 gap-2 font-mono text-xs text-zinc-500">
+            <p className="flex items-center gap-2"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />loading admin data…</p>
           </div>
         ) : !stats && tab === 'overview' ? (
-          <div className="flex flex-col items-center justify-center py-20 gap-4">
-            <p className={`text-sm text-zinc-400`}>Failed to load stats.</p>
-            <button onClick={fetchStats} className={`${btnSecondarySm} inline-flex items-center gap-1.5`}><IconRefresh size={12} />Try again</button>
+          <div className="flex flex-col items-center justify-center py-20 gap-3 font-mono text-xs text-zinc-500">
+            <p>failed to load stats</p>
+            <button onClick={fetchStats} className={termBtn}><IconRefresh size={11} />retry</button>
           </div>
         ) : (
           <>
             {/* OVERVIEW */}
             {tab === 'overview' && stats && (
-              <div className="flex flex-col gap-5">
-                {/* System stats */}
-                <div className={`${card} p-5`}>
-                  <h2 className={`text-xs font-bold uppercase tracking-wider mb-4 text-zinc-400`}>System</h2>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-4">
-                    {[
-                      { label: 'Uptime', value: formatUptime(stats.system.uptime) },
-                      { label: 'Memory', value: `${stats.system.memoryMB} MB` },
-                      { label: 'Heap Used', value: `${stats.system.heapUsedMB} MB` },
-                      { label: 'Node', value: stats.system.nodeVersion },
-                    ].map(({ label, value }) => (
-                      <div key={label} className={`bg-zinc-700 rounded-lg p-3`}>
-                        <p className={`text-xs text-zinc-400 mb-1`}>{label}</p>
-                        <p className="font-bold text-sm">{value}</p>
-                      </div>
-                    ))}
+              <div className="flex flex-col gap-4">
+                {/* System */}
+                <Panel title="System" right={<button onClick={() => { fetchStats(); fetchDbSize(); }} className="inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-200 transition"><IconRefresh size={10} />refresh</button>}>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <Stat label="Uptime" value={formatUptime(stats.system.uptime)} />
+                    <Stat label="Memory" value={`${stats.system.memoryMB} MB`} />
+                    <Stat label="Heap" value={`${stats.system.heapUsedMB} MB`} />
+                    <Stat label="Node" value={stats.system.nodeVersion} />
                   </div>
                   {dbSize && (() => {
                     const FREE_TIER_BYTES = 500 * 1024 * 1024;
                     const usedPct = Math.min(100, (dbSize.dbSizeBytes / FREE_TIER_BYTES) * 100);
-                    const barColor = usedPct > 80 ? 'bg-red-500' : usedPct > 60 ? 'bg-amber-500' : 'bg-emerald-500';
+                    const color = usedPct > 80 ? 'text-red-400' : usedPct > 60 ? 'text-amber-400' : 'text-emerald-400';
                     return (
-                      <div>
-                        <div className="flex items-center justify-between mb-1.5">
-                          <p className="text-xs text-zinc-400">Database Storage</p>
-                          <span className="text-xs text-zinc-400"><span className="text-white font-semibold">{dbSize.dbSizePretty}</span> of 500 MB</span>
+                      <div className="mt-3 rounded-lg border border-zinc-800/80 bg-zinc-900/60 px-3 py-2.5">
+                        <div className="flex items-center justify-between mb-2 font-mono text-[10px] uppercase tracking-[0.15em]">
+                          <span className="text-zinc-500">Database storage</span>
+                          <span className="text-zinc-500 normal-case tracking-normal text-[11px]"><span className="text-zinc-100">{dbSize.dbSizePretty}</span> / 500 MB · {usedPct.toFixed(1)}%</span>
                         </div>
-                        <div className="h-1.5 bg-zinc-700 rounded-full overflow-hidden">
-                          <div className={`h-full ${barColor} rounded-full transition-all`} style={{ width: `${usedPct}%` }}/>
-                        </div>
+                        <AsciiBar pct={usedPct} color={color} />
                       </div>
                     );
                   })()}
-                </div>
+                </Panel>
 
-                {/* Registration toggle */}
-                <div className={`${card} p-5`}>
-                  <div className="flex items-center justify-between mb-4">
-                    <h2 className={`text-xs font-bold uppercase tracking-wider text-zinc-400`}>Registration</h2>
-                  </div>
-                  <div className="flex flex-col gap-3">
-                    <div className={`flex items-center justify-between gap-4 p-4 rounded-xl bg-zinc-700/50`}>
+                {/* Registration */}
+                <Panel title="Registration">
+                  <div className="divide-y divide-zinc-800/80">
+                    <div className="flex items-center justify-between gap-4 pb-3">
                       <div>
-                        <p className="text-sm font-semibold">Allow new registrations</p>
-                        <p className={`text-xs mt-0.5 text-zinc-400`}>When disabled, the sign up form is hidden and new accounts cannot be created.</p>
+                        <p className="text-sm text-zinc-100">Allow new registrations</p>
+                        <p className="text-xs mt-0.5 text-zinc-500">When off, the sign-up form is hidden and no new accounts can be created.</p>
                       </div>
-                      <button type="button" onClick={toggleRegistration}
-                        className={`relative inline-flex items-center h-6 rounded-full transition-colors shrink-0 ${settings.allowRegistration ? 'bg-emerald-500' : 'bg-zinc-700'}`}
-                        style={{ width: '44px' }}>
-                        <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow-sm transition-transform duration-200 ${settings.allowRegistration ? 'translate-x-5' : 'translate-x-0'}`}/>
+                      <button type="button" role="switch" aria-checked={!!settings.allowRegistration} onClick={toggleRegistration}
+                        className={`relative inline-flex items-center h-5 w-9 rounded-full border transition-colors shrink-0 ${settings.allowRegistration ? 'bg-emerald-500/90 border-emerald-400/60' : 'bg-zinc-800 border-zinc-700'}`}>
+                        <span className={`absolute top-0.5 left-0.5 w-3.5 h-3.5 bg-white rounded-full shadow-sm transition-transform duration-200 ${settings.allowRegistration ? 'translate-x-4' : 'translate-x-0'}`}/>
                       </button>
                     </div>
-                    <div className={`flex items-center justify-between gap-4 p-4 rounded-xl bg-zinc-700/50`}>
+                    <div className="flex items-center justify-between gap-4 pt-3">
                       <div>
-                        <p className="text-sm font-semibold">User limit</p>
-                        <p className={`text-xs mt-0.5 text-zinc-400`}>Maximum number of accounts. Set to 0 for unlimited.</p>
+                        <p className="text-sm text-zinc-100">User limit</p>
+                        <p className="text-xs mt-0.5 text-zinc-500">Maximum number of accounts. 0 means unlimited.</p>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         <input
                           type="number" min="0" value={userLimitInput}
                           onChange={e => setUserLimitInput(e.target.value)}
                           onKeyDown={e => e.key === 'Enter' && saveUserLimit()}
-                          className={`w-20 px-2 py-1.5 rounded-lg border text-sm text-center outline-none bg-zinc-700 border-zinc-600 text-white`}
+                          className={`w-20 px-2 py-1 rounded-md border font-mono text-sm text-center outline-none ${noSpinner} transition bg-zinc-900/70 border-zinc-800 text-white focus:border-emerald-500/40 focus:ring-2 focus:ring-emerald-500/10`}
                         />
-                        <button onClick={saveUserLimit} className={btnConfirmSm}>Save</button>
+                        <button onClick={saveUserLimit} className={termBtn}>save</button>
                       </div>
                     </div>
                   </div>
-                </div>
+                </Panel>
 
-                {/* User totals */}
-                <div className={`${card} p-5`}>
-                  <h2 className={`text-xs font-bold uppercase tracking-wider mb-4 text-zinc-400`}>Totals</h2>
-                  <div className="grid grid-cols-2 gap-4">
-                    {[
-                      { label: 'Users', value: stats.totals.userCount },
-                      { label: 'Registered Trades', value: (stats.totals.totalTrades ?? 0).toLocaleString() },
-                    ].map(({ label, value }) => (
-                      <div key={label} className={`bg-zinc-700 rounded-lg p-3`}>
-                        <p className={`text-xs text-zinc-400 mb-1`}>{label}</p>
-                        <p className="font-bold text-2xl">{value}</p>
-                      </div>
-                    ))}
+                {/* Totals */}
+                <Panel title="Totals">
+                  <div className="grid grid-cols-2 gap-2">
+                    <Stat big label="Users" value={stats.totals.userCount} />
+                    <Stat big label="Registered trades" value={(stats.totals.totalTrades ?? 0).toLocaleString()} />
                   </div>
-                </div>
+                </Panel>
 
-                {/* Active announcements */}
-                {announcements.length > 0 && (
-                  <div className={`${card} p-5`}>
-                    <h2 className={`text-xs font-bold uppercase tracking-wider mb-4 text-zinc-400`}>Active Announcements</h2>
-                    <div className="flex flex-col gap-2">
-                      {announcements.map(a => (
-                        <div key={a.id} className={`flex items-start gap-3 p-3 rounded-lg border ${typeColors[a.type] || typeColors.info}`}>
-                          <div className="flex-1 min-w-0">
-                            <p className="font-semibold text-sm">{a.title}</p>
-                            <p className="text-xs mt-0.5 opacity-80">{a.message}</p>
-                          </div>
-                          <button onClick={() => deleteAnnouncement(a.id)} className="opacity-60 hover:opacity-100 shrink-0 transition" aria-label="Remove"><IconX size={14} /></button>
+                {/* Active announcements: an expandable row, always shown */}
+                <section className={`${termCard} overflow-hidden`}>
+                  <button type="button" onClick={() => setAnnOpen(o => !o)} aria-expanded={annOpen}
+                    className={`${termStrip} w-full ${annOpen ? '' : 'border-b-0'} hover:bg-zinc-900/60 transition`}>
+                    <span className="flex items-center gap-2 text-zinc-300">
+                      <Dot className={announcements.length ? undefined : 'bg-zinc-600'} />Active announcements
+                    </span>
+                    <span className="flex items-center gap-2 normal-case tracking-normal text-[11px] text-zinc-500">
+                      {announcements.length ? `${announcements.length} active` : 'none'}
+                      <svg className={`w-3.5 h-3.5 transition-transform duration-200 ${annOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                    </span>
+                  </button>
+                  {annOpen && (
+                    <div className="p-4">
+                      {announcements.length === 0 ? (
+                        <p className="font-mono text-[11px] text-zinc-500">no active announcements · post one from the announcements tab</p>
+                      ) : (
+                        <div className="flex flex-col gap-2">
+                          {announcements.map(a => (
+                            <div key={a.id} className={`flex items-start gap-3 p-3 rounded-lg border ${typeColors[a.type] || typeColors.info}`}>
+                              <div className="flex-1 min-w-0">
+                                <p className="font-semibold text-sm">{a.title}</p>
+                                <p className="text-xs mt-0.5 opacity-80">{a.message}</p>
+                              </div>
+                              <button onClick={() => deleteAnnouncement(a.id)} className="opacity-60 hover:opacity-100 shrink-0 transition" aria-label="Remove"><IconX size={14} /></button>
+                            </div>
+                          ))}
                         </div>
-                      ))}
+                      )}
                     </div>
-                  </div>
-                )}
+                  )}
+                </section>
 
                 {/* Email previews — rendered from the same templates the server sends */}
-                <div className={`${card} p-5`}>
-                  <h2 className="text-xs font-bold uppercase tracking-wider mb-1 text-zinc-400">Email Previews</h2>
-                  <p className="text-xs text-zinc-500 mb-4">Opens each email exactly as users receive it, filled with sample values.</p>
+                <Panel title="Email previews">
+                  <p className="text-xs text-zinc-500 mb-3">Opens each email exactly as users receive it, filled with sample values.</p>
                   <div className="flex gap-2 flex-wrap">
                     {emailTemplates.map(({ type, label }) => (
-                      <button key={type} className={btnSecondarySm} onClick={() => previewEmail(type)}>{label}</button>
+                      <button key={type} className={termBtn} onClick={() => previewEmail(type)}>{label}</button>
                     ))}
-                    {emailTemplates.length === 0 && <p className="text-xs text-zinc-500">Loading…</p>}
+                    {emailTemplates.length === 0 && <p className="font-mono text-[11px] text-zinc-500">loading…</p>}
                   </div>
-                </div>
+                </Panel>
               </div>
             )}
 
@@ -436,15 +542,15 @@ export default function AdminPanel({ authUsername }) {
             {tab === 'users' && stats && (
               <div className="flex flex-col gap-3 max-w-2xl mx-auto">
                 <div className="flex items-center gap-3">
-                  <input value={userSearch} onChange={e => setUserSearch(e.target.value)} placeholder="Search users…" className={`${input} flex-1`} />
-                  <p className={`text-sm shrink-0 text-zinc-400`}>{stats.users.length} user(s)</p>
-                  <button onClick={fetchStats} className={`${btnSecondarySm} shrink-0 inline-flex items-center gap-1.5`}><IconRefresh size={12} />Refresh</button>
+                  <input value={userSearch} onChange={e => setUserSearch(e.target.value)} placeholder="Search users…" className={`${termInput} flex-1`} />
+                  <p className="font-mono text-[11px] shrink-0 text-zinc-500">{stats.users.length} users</p>
+                  <button onClick={fetchStats} className={termBtn}><IconRefresh size={11} />refresh</button>
                 </div>
                 {[...stats.users]
                   .filter(u => !userSearch || u.username.toLowerCase().includes(userSearch.toLowerCase()))
                   .sort((a, b) => a.username.localeCompare(b.username))
                   .map(u => {
-                  const roleBadgeCls = { admin: 'bg-red-900/40 text-red-400 border border-red-800', moderator: 'bg-blue-900/40 text-blue-400 border border-blue-800' };
+                  const roleTone = { admin: 'red', moderator: 'blue' };
                   const isExpanded = expandedUsers.has(u.username);
                   // Mirrors the server rule: staff can't change each other's credentials; only the
                   // recovery account may reset the root admin's password (email stays locked).
@@ -452,43 +558,43 @@ export default function AdminPanel({ authUsername }) {
                   const targetIsStaff = u.role === 'admin' || u.role === 'moderator';
                   const canResetPassword = targetIsRoot ? !!stats.viewer?.isRecovery : !targetIsStaff;
                   const canEditEmail = !targetIsRoot && !targetIsStaff;
-                  const protectedTag = <span className="text-xs text-zinc-500 shrink-0 px-1">You do not have permission</span>;
+                  const protectedTag = <span className="font-mono text-[11px] text-zinc-600 shrink-0 px-1">no permission</span>;
                   const isEditingEmail = editingEmailFor === u.username;
                   const isSettingPassword = settingPasswordFor === u.username;
                   const resetStatus = sendingResetFor[u.username];
-                  const fieldBox = 'w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-sm';
-                  const fieldLabel = 'text-[10px] font-semibold uppercase tracking-widest text-zinc-500 mb-1.5 block';
+                  const fieldBox = 'w-full bg-zinc-900/70 border border-zinc-800 rounded-lg px-3 py-2 text-sm';
+                  const fieldLabel = termLabel;
                   return (
-                  <div key={u.username} className={`${card} overflow-hidden`}>
+                  <div key={u.username} className={`${termCard} overflow-hidden`}>
                     {/* Collapsed header row — click to toggle */}
-                    <div className="w-full flex items-center gap-3 px-4 py-3 hover:bg-zinc-700/20 transition cursor-pointer" onClick={() => { setExpandedUsers(prev => { const next = new Set(prev); isExpanded ? next.delete(u.username) : next.add(u.username); return next; }); setEditingEmailFor(null); setSettingPasswordFor(null); setInlinePasswordStatus(''); setInlineEmailStatus(''); }}>
-                      <div className="w-8 h-8 rounded-full bg-zinc-600 flex items-center justify-center text-white font-bold text-xs shrink-0 overflow-hidden">
+                    <div className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-zinc-900/60 transition cursor-pointer" onClick={() => { setExpandedUsers(prev => { const next = new Set(prev); isExpanded ? next.delete(u.username) : next.add(u.username); return next; }); setEditingEmailFor(null); setSettingPasswordFor(null); setInlinePasswordStatus(''); setInlineEmailStatus(''); }}>
+                      <div className="w-8 h-8 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center text-zinc-200 font-mono text-xs shrink-0 overflow-hidden">
                         {u.avatarBase64 ? <img src={u.avatarBase64} className="w-full h-full object-cover" alt={u.username}/> : u.username[0].toUpperCase()}
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="font-semibold text-sm">{u.username}</span>
-                          {roleBadgeCls[u.role] && <span className={`text-xs px-2 py-0.5 rounded-full border ${roleBadgeCls[u.role]}`}>{u.role.charAt(0).toUpperCase() + u.role.slice(1)}</span>}
-                          {u.hasSteam && <span className="text-xs text-orange-400 bg-orange-900/30 px-1.5 py-0.5 rounded-full border border-orange-800/50">Steam</span>}
+                          {roleTone[u.role] && <Badge tone={roleTone[u.role]}>{u.role}</Badge>}
+                          {u.hasSteam && <Badge tone="orange">steam</Badge>}
                         </div>
-                        <p className="text-xs text-zinc-500 mt-0.5">Joined {new Date(u.createdAt).toLocaleDateString()}</p>
+                        <p className="font-mono text-[11px] text-zinc-500 mt-0.5">joined {new Date(u.createdAt).toLocaleDateString()}</p>
                       </div>
-                      <a href={`/user/${u.username}`} onClick={e => e.stopPropagation()} className="text-xs text-zinc-400 hover:text-zinc-200 bg-zinc-700 hover:bg-zinc-600 px-2.5 py-1 rounded-lg transition shrink-0">View profile</a>
+                      <a href={`/user/${u.username}`} onClick={e => e.stopPropagation()} className={termBtn}>profile</a>
                       <svg className={`w-4 h-4 text-zinc-500 shrink-0 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7"/></svg>
                     </div>
 
                     {/* Expanded details */}
                     {isExpanded && (
-                      <div className="border-t border-zinc-700/50 px-4 py-4 flex flex-col gap-5">
+                      <div className="border-t border-zinc-800/90 px-4 py-4 flex flex-col gap-4">
 
                         {/* Email field */}
                         <div>
                           <label className={fieldLabel}>Email</label>
                           {isEditingEmail ? (
                             <div className="flex gap-2">
-                              <input type="email" value={inlineEmailVal} onChange={e => { setInlineEmailVal(e.target.value); setInlineEmailStatus(''); }} onKeyDown={e => { if (e.key === 'Enter') saveInlineEmail(u.username); if (e.key === 'Escape') setEditingEmailFor(null); }} placeholder="email@example.com" autoFocus className={`${fieldBox} flex-1 focus:border-zinc-500/60 focus:outline-none`}/>
-                              <button onClick={() => saveInlineEmail(u.username)} disabled={inlineEmailStatus === 'Saving...'} className={`${btnConfirmSm} disabled:opacity-50`}>Send</button>
-                              <button onClick={() => setEditingEmailFor(null)} className={btnSecondarySm}>Cancel</button>
+                              <input type="email" value={inlineEmailVal} onChange={e => { setInlineEmailVal(e.target.value); setInlineEmailStatus(''); }} onKeyDown={e => { if (e.key === 'Enter') saveInlineEmail(u.username); if (e.key === 'Escape') setEditingEmailFor(null); }} placeholder="email@example.com" autoFocus className={`${fieldBox} flex-1 focus:border-emerald-500/40 focus:outline-none`}/>
+                              <button onClick={() => saveInlineEmail(u.username)} disabled={inlineEmailStatus === 'Saving...'} className={`${termBtnGo} disabled:opacity-50`}>Send</button>
+                              <button onClick={() => setEditingEmailFor(null)} className={termBtn}>Cancel</button>
                             </div>
                           ) : (
                             <div className="flex items-center gap-2">
@@ -499,7 +605,7 @@ export default function AdminPanel({ authUsername }) {
                                     {u.email ? (
                                       <>
                                         <span className="flex-1 truncate">{u.email}</span>
-                                        <span className="text-emerald-400 text-xs font-semibold shrink-0">Verified</span>
+                                        <Badge tone="green">verified</Badge>
                                       </>
                                     ) : (
                                       <span className="text-zinc-500 italic">No email set</span>
@@ -510,12 +616,12 @@ export default function AdminPanel({ authUsername }) {
                                 {u.pendingEmail && (
                                   <div className={`${fieldBox} flex items-center gap-2 border-amber-700/50`}>
                                     <span className="flex-1 truncate text-zinc-400">{u.pendingEmail.email}</span>
-                                    <span className="text-amber-400 text-xs font-semibold shrink-0 whitespace-nowrap">Pending verification</span>
+                                    <Badge tone="amber">pending</Badge>
                                   </div>
                                 )}
                               </div>
                               {canEditEmail
-                                ? <button onClick={() => { setEditingEmailFor(u.username); setInlineEmailVal(u.email || u.pendingEmail?.email || ''); setInlineEmailStatus(''); }} className={`${btnSecondarySm} shrink-0`}>Edit</button>
+                                ? <button onClick={() => { setEditingEmailFor(u.username); setInlineEmailVal(u.email || u.pendingEmail?.email || ''); setInlineEmailStatus(''); }} className={`${termBtn} shrink-0`}>Edit</button>
                                 : protectedTag}
                             </div>
                           )}
@@ -529,15 +635,15 @@ export default function AdminPanel({ authUsername }) {
                             <div className="flex flex-col gap-2">
                               <div className="flex gap-2">
                                 <div className="relative flex-1">
-                                  <input type={showInlinePassword ? 'text' : 'password'} value={inlinePasswordVal} onChange={e => { setInlinePasswordVal(e.target.value); setInlinePasswordStatus(''); }} onKeyDown={e => { if (e.key === 'Enter') setPasswordInline(u.username); if (e.key === 'Escape') { setSettingPasswordFor(null); setInlinePasswordVal(''); setInlinePasswordStatus(''); }}} placeholder="New password (6+ chars)" autoFocus className={`${fieldBox} pr-10 focus:border-zinc-500/60 focus:outline-none`}/>
+                                  <input type={showInlinePassword ? 'text' : 'password'} value={inlinePasswordVal} onChange={e => { setInlinePasswordVal(e.target.value); setInlinePasswordStatus(''); }} onKeyDown={e => { if (e.key === 'Enter') setPasswordInline(u.username); if (e.key === 'Escape') { setSettingPasswordFor(null); setInlinePasswordVal(''); setInlinePasswordStatus(''); }}} placeholder="New password (6+ chars)" autoFocus className={`${fieldBox} pr-10 focus:border-emerald-500/40 focus:outline-none`}/>
                                   <button type="button" onClick={() => setShowInlinePassword(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-200 transition">
                                     {showInlinePassword
                                       ? <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
                                       : <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>}
                                   </button>
                                 </div>
-                                <button onClick={() => setPasswordInline(u.username)} disabled={inlinePasswordStatus === 'Saving...'} className={`${btnConfirmSm} disabled:opacity-50`}>Set</button>
-                                <button onClick={() => { setSettingPasswordFor(null); setInlinePasswordVal(''); setInlinePasswordStatus(''); }} className={btnSecondarySm}>Cancel</button>
+                                <button onClick={() => setPasswordInline(u.username)} disabled={inlinePasswordStatus === 'Saving...'} className={`${termBtnGo} disabled:opacity-50`}>Set</button>
+                                <button onClick={() => { setSettingPasswordFor(null); setInlinePasswordVal(''); setInlinePasswordStatus(''); }} className={termBtn}>Cancel</button>
                               </div>
                               {inlinePasswordStatus && <p className={`text-xs ${inlinePasswordStatus.startsWith('Error') ? 'text-red-400' : 'text-zinc-400'}`}>{inlinePasswordStatus}</p>}
                             </div>
@@ -547,8 +653,8 @@ export default function AdminPanel({ authUsername }) {
                                 <span className="tracking-widest">••••••••••••</span>
                               </div>
                               {canResetPassword ? (<>
-                                <button onClick={() => { setSettingPasswordFor(u.username); setInlinePasswordVal(''); setInlinePasswordStatus(''); setShowInlinePassword(false); }} className={btnConfirmSm}>Set Password</button>
-                                <button onClick={() => sendResetLinkInline(u.username)} disabled={!u.email || resetStatus === 'sending' || resetStatus === 'sent'} className={`${btnSecondarySm} disabled:opacity-40`} title={!u.email ? 'No email on file' : ''}>
+                                <button onClick={() => { setSettingPasswordFor(u.username); setInlinePasswordVal(''); setInlinePasswordStatus(''); setShowInlinePassword(false); }} className={termBtnGo}>Set Password</button>
+                                <button onClick={() => sendResetLinkInline(u.username)} disabled={!u.email || resetStatus === 'sending' || resetStatus === 'sent'} className={`${termBtn} disabled:opacity-40`} title={!u.email ? 'No email on file' : ''}>
                                   {resetStatus === 'sending' ? 'Sending…' : resetStatus === 'sent' ? 'Sent' : resetStatus === 'error' ? 'Error' : 'Send Reset Link'}
                                 </button>
                               </>) : protectedTag}
@@ -563,30 +669,30 @@ export default function AdminPanel({ authUsername }) {
                           const isSelf = u.username === authUsername;
                           const viewerIsRoot = !!stats.viewer?.isRoot;
                           const isStaff = role === 'admin' || role === 'moderator';
-                          const badgeCls = roleBadgeCls[role] || 'bg-zinc-700/50 text-zinc-300 border border-zinc-600';
+                          
                           return (
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                               <div>
                                 <label className={fieldLabel}>Role</label>
                                 <div className="flex gap-2 flex-wrap items-center">
-                                  <span className={`text-xs px-2.5 py-1 rounded-full ${badgeCls}`}>{role.charAt(0).toUpperCase() + role.slice(1)}</span>
+                                  <Badge tone={roleTone[role] || 'zinc'}>{role}</Badge>
                                   {!isRootAdmin && role !== 'admin' && (
                                     role !== 'moderator'
-                                      ? <button onClick={() => setRole(u.username, 'moderator')} className={btnPrimarySm}>Promote to Mod</button>
-                                      : <button onClick={() => setRole(u.username, 'user')} className={btnSecondarySm}>Demote to User</button>
+                                      ? <button onClick={() => setRole(u.username, 'moderator')} className={termBtn}>Promote to Mod</button>
+                                      : <button onClick={() => setRole(u.username, 'user')} className={termBtn}>Demote to User</button>
                                   )}
                                   {viewerIsRoot && !isRootAdmin && !isSelf && (
                                     role !== 'admin'
-                                      ? <button onClick={() => setAdminRole(u.username, 'admin')} className={btnDangerSm}>Promote to Admin</button>
-                                      : <button onClick={() => setAdminRole(u.username, 'user')} className={btnSecondarySm}>Revoke Admin</button>
+                                      ? <button onClick={() => setAdminRole(u.username, 'admin')} className={termBtnDanger}>Promote to Admin</button>
+                                      : <button onClick={() => setAdminRole(u.username, 'user')} className={termBtn}>Revoke Admin</button>
                                   )}
                                 </div>
                               </div>
                               <div>
                                 <label className={fieldLabel}>Actions</label>
                                 <div className="flex gap-2 flex-wrap">
-                                  <button onClick={() => clearBio(u.username)} className={btnSecondarySm}>Clear Bio</button>
-                                  {!isRootAdmin && !isSelf && (viewerIsRoot || !isStaff) && <button onClick={() => deleteUser(u.username)} className={btnDangerSm}>Delete User</button>}
+                                  <button onClick={() => clearBio(u.username)} className={termBtn}>Clear Bio</button>
+                                  {!isRootAdmin && !isSelf && (viewerIsRoot || !isStaff) && <button onClick={() => deleteUser(u.username)} className={termBtnDanger}>Delete User</button>}
                                 </div>
                               </div>
                             </div>
@@ -606,103 +712,27 @@ export default function AdminPanel({ authUsername }) {
               <div className="flex flex-col gap-4">
 
               <div className="flex gap-4 items-start">
-                {/* Sidebar — table list + storage summary */}
-                <div className="w-64 shrink-0 flex flex-col gap-4">
-
-                  {/* Compact storage summary — clickable */}
-                  <button
-                    onClick={() => { setSelectedTable('__storage__'); setTableData(null); }}
-                    className={`${card} w-full text-left transition ${selectedTable === '__storage__' ? 'ring-1 ring-zinc-500/50' : 'hover:border-zinc-600'}`}
-                  >
-                    <div className="px-4 py-2.5 border-b border-zinc-700 flex items-center justify-between">
-                      <p className={`text-xs font-bold uppercase tracking-wider ${selectedTable === '__storage__' ? 'text-zinc-200' : 'text-zinc-400'}`}>Storage</p>
-                      <span
-                        role="button"
-                        onClick={e => { e.stopPropagation(); fetchDbSize(); }}
-                        className="text-xs text-zinc-500 hover:text-zinc-300 transition"
-                      >Refresh</span>
-                    </div>
-                    {dbSizeLoading ? (
-                      <div className="flex items-center justify-center py-4">
-                        <div className="w-4 h-4 border-2 border-zinc-400 border-t-transparent rounded-full animate-spin"/>
-                      </div>
-                    ) : dbSize ? (() => {
-                      const FREE_TIER_BYTES = 500 * 1024 * 1024;
-                      const usedPct = Math.min(100, (dbSize.dbSizeBytes / FREE_TIER_BYTES) * 100);
-                      const barColor = usedPct > 80 ? 'bg-red-500' : usedPct > 60 ? 'bg-amber-500' : 'bg-emerald-500';
-                      return (
-                        <div className="px-4 py-3">
-                          <div className="flex items-baseline justify-between mb-1.5">
-                            <span className="text-lg font-bold text-white">{dbSize.dbSizePretty}</span>
-                            <span className="text-xs text-zinc-500">/ 500 MB</span>
-                          </div>
-                          <div className="h-1.5 bg-zinc-700 rounded-full overflow-hidden">
-                            <div className={`h-full ${barColor} rounded-full transition-all`} style={{ width: `${usedPct}%` }}/>
-                          </div>
-                        </div>
-                      );
-                    })() : (
-                      <p className="px-4 py-3 text-xs text-zinc-500">Storage stats unavailable.</p>
-                    )}
-                  </button>
-
-                  {/* Table list */}
-                  <div className={`${card} overflow-hidden`}>
-                    <div className="px-4 py-2.5 border-b border-zinc-700">
-                      <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Tables</p>
-                    </div>
-                    {dbTablesLoading ? (
-                      <div className="flex items-center justify-center py-8">
-                        <div className="w-4 h-4 border-2 border-zinc-400 border-t-transparent rounded-full animate-spin"/>
-                      </div>
-                    ) : (() => {
-                      const sizeMap = {};
-                      (dbSize?.tables || []).forEach(t => { sizeMap[t.name] = t.size; });
-                      return (
-                        <div className="divide-y divide-zinc-700/40">
-                          {dbTables.map(t => (
-                            <button
-                              key={t.table}
-                              onClick={() => { setSelectedTable(t.table); setTablePage(0); setTableData(null); setTableUserFilter(''); fetchTableData(t.table, 0, ''); }}
-                              className={`w-full flex items-center justify-between px-4 py-2 text-left transition ${selectedTable === t.table ? 'bg-zinc-700/70 text-white' : 'text-zinc-300 hover:bg-zinc-700/30 hover:text-white'}`}
-                            >
-                              <span className="font-mono text-xs truncate">{t.table}</span>
-                              <div className="flex flex-col items-end ml-2 shrink-0">
-                                <span className={`text-xs tabular-nums ${selectedTable === t.table ? 'text-zinc-200' : 'text-zinc-400'}`}>
-                                  {t.rows === null ? '—' : t.rows.toLocaleString()} rows
-                                </span>
-                                {sizeMap[t.table] && (
-                                  <span className="text-xs text-zinc-400 tabular-nums">{sizeMap[t.table]}</span>
-                                )}
-                              </div>
-                            </button>
-                          ))}
-                        </div>
-                      );
-                    })()}
-                  </div>
-                </div>
+                {/* Storage + tables: inline below lg; on wide screens they sit in the left column */}
+                <div className="lg:hidden w-64 shrink-0">{dbSidebar}</div>
 
                 {/* Content panel */}
                 <div className="flex-1 min-w-0">
                   {!selectedTable ? (
-                    <div className={`${card} flex items-center justify-center py-24`}>
-                      <p className="text-sm text-zinc-500">Select a table</p>
+                    <div className={`${termCard} flex items-center justify-center py-24`}>
+                      <p className="font-mono text-[11px] text-zinc-500">select a table_</p>
                     </div>
                   ) : selectedTable === '__storage__' ? (
-                    <div className={`${card} overflow-hidden`}>
-                      <div className="px-4 py-3 border-b border-zinc-700 flex items-center justify-between">
-                        <span className="text-sm font-bold text-white">Storage breakdown</span>
+                    <div className={`${termCard} overflow-hidden`}>
+                      <div className={termStrip}>
+                        <span className="flex items-center gap-2 text-zinc-300"><Dot />Storage breakdown</span>
                         {dbSize && (() => {
                           const FREE_TIER_BYTES = 500 * 1024 * 1024;
                           const usedPct = Math.min(100, (dbSize.dbSizeBytes / FREE_TIER_BYTES) * 100);
-                          const barColor = usedPct > 80 ? 'bg-red-500' : usedPct > 60 ? 'bg-amber-500' : 'bg-emerald-500';
+                          const barColor = usedPct > 80 ? 'text-red-400' : usedPct > 60 ? 'text-amber-400' : 'text-emerald-400';
                           return (
-                            <div className="flex items-center gap-3">
-                              <div className="w-32 h-1.5 bg-zinc-700 rounded-full overflow-hidden">
-                                <div className={`h-full ${barColor} rounded-full`} style={{ width: `${usedPct}%` }}/>
-                              </div>
-                              <span className="text-xs text-zinc-300"><span className="text-white font-semibold">{dbSize.dbSizePretty}</span> / 500 MB</span>
+                            <div className="flex items-center gap-3 normal-case tracking-normal text-[11px]">
+                              <AsciiBar pct={usedPct} color={barColor} className="w-40" />
+                              <span className="text-zinc-500"><span className="text-zinc-100">{dbSize.dbSizePretty}</span> / 500 MB</span>
                             </div>
                           );
                         })()}
@@ -719,76 +749,92 @@ export default function AdminPanel({ authUsername }) {
                         };
                         const maxBytes = Math.max(...dbSize.tables.map(t => parseBytes(t.size)), 1);
                         return (
-                          <div className="divide-y divide-zinc-700/40">
+                          <div className="divide-y divide-zinc-800/70">
                             {dbSize.tables.map(t => {
                               const pct = Math.min(100, (parseBytes(t.size) / maxBytes) * 100);
                               return (
-                                <div key={t.name} className="flex items-center gap-4 px-4 py-2.5 hover:bg-zinc-700/20 transition">
+                                <div key={t.name} className="flex items-center gap-4 px-4 py-2 hover:bg-zinc-900/60 transition">
                                   <span className="font-mono text-xs text-zinc-200 w-48 shrink-0 truncate">{t.name}</span>
-                                  <div className="flex-1 h-1 bg-zinc-700 rounded-full overflow-hidden">
-                                    <div className="h-full bg-zinc-400/60 rounded-full" style={{ width: `${pct}%` }}/>
-                                  </div>
-                                  <span className="text-xs text-zinc-300 tabular-nums w-16 text-right shrink-0">{t.size}</span>
+                                  <AsciiBar pct={pct} color="text-zinc-400" className="flex-1 min-w-0" />
+                                  <span className="font-mono text-[11px] text-zinc-300 tabular-nums w-16 text-right shrink-0">{t.size}</span>
                                 </div>
                               );
                             })}
                           </div>
                         );
                       })() : (
-                        <p className="px-4 py-8 text-sm text-zinc-500 text-center">No table data available.</p>
+                        <p className="px-4 py-8 font-mono text-[11px] text-zinc-500 text-center">no table data available</p>
                       )}
                     </div>
-                  ) : (
-                    <div className={`${card} overflow-hidden`}>
-                      <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-700">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs text-zinc-500 font-semibold uppercase tracking-wider">Table:</span>
-                          <span className="font-mono text-sm font-bold">{selectedTable}</span>
+                  ) : (<>
+                    {tableFull && <div className="fixed inset-0 z-[70] bg-black/70 backdrop-blur-sm" onClick={() => setTableFull(false)} />}
+                    <div className={tableFull
+                      ? `${termCard} fixed inset-4 sm:inset-6 z-[71] flex flex-col overflow-hidden bg-zinc-950 shadow-2xl`
+                      : `${termCard} overflow-hidden`}>
+                      <div className={`${termStrip} h-auto min-h-9 py-1.5 shrink-0`}>
+                        <div className="flex items-center gap-2 text-zinc-300">
+                          <Dot /><span>Table</span>
+                          <span className="normal-case tracking-normal text-[12px] text-white">{selectedTable}</span>
+                          <div className="relative ml-2 normal-case tracking-normal">
+                            <span className="absolute left-2 top-1/2 -translate-y-1/2 text-zinc-600 pointer-events-none"><IconSearch size={11} /></span>
+                            <input value={tableSearch} onChange={e => setTableSearch(e.target.value)} placeholder="search rows…" aria-label="Search rows"
+                              onKeyDown={e => { if (e.key === 'Escape' && tableSearch) { e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); setTableSearch(''); } }}
+                              className="w-44 pl-6 pr-6 py-1 rounded-md border font-mono text-[11px] outline-none transition bg-zinc-900/70 border-zinc-800 text-zinc-200 placeholder-zinc-600 focus:border-emerald-500/40" />
+                            {tableSearch && <button onClick={() => setTableSearch('')} className="absolute right-1.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-200" aria-label="Clear search"><IconX size={11} /></button>}
+                          </div>
                         </div>
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-3 normal-case tracking-normal text-[11px]">
                           {tableProfiles && tableData?.rows?.length > 0 && Object.keys(tableData.rows[0]).includes('user_id') && (
                             <select
                               value={tableUserFilter}
                               onChange={e => { const v = e.target.value; setTableUserFilter(v); setTablePage(0); setTableData(null); fetchTableData(selectedTable, 0, v); }}
-                              className="text-xs bg-zinc-700 border border-zinc-600 text-zinc-200 rounded-lg px-2 py-1 outline-none"
+                              className="font-mono text-[11px] bg-zinc-900/70 border border-zinc-800 text-zinc-200 rounded-md px-2 py-1 outline-none focus:border-emerald-500/40"
                             >
                               <option value="">All users</option>
                               {tableProfiles.map(p => <option key={p.id} value={p.id}>{p.username}</option>)}
                             </select>
                           )}
-                          {tableData && (
-                            <span className="text-xs text-zinc-400">
+                          {tableData?.searched && (
+                            <span className="text-emerald-300/80">{tableData.total.toLocaleString()} match{tableData.total === 1 ? '' : 'es'}</span>
+                          )}
+                          {tableData?.total > 0 && (
+                            <span className="text-zinc-500">
                               {tableData.page * tableData.limit + 1}–{Math.min((tableData.page + 1) * tableData.limit, tableData.total)} of {tableData.total.toLocaleString()} rows
                             </span>
                           )}
-                          <button onClick={() => fetchTableData(selectedTable, tablePage, tableUserFilter)} className={`${btnSecondarySm} inline-flex items-center`} aria-label="Refresh"><IconRefresh size={12} /></button>
+                          <button onClick={() => fetchTableData(selectedTable, tablePage, tableUserFilter)} className={termBtn} aria-label="Refresh" title="Refresh"><IconRefresh size={11} /></button>
+                          {tableFull ? (
+                            <button onClick={() => setTableFull(false)} className={termBtn} aria-label="Close fullscreen" title="Close (Esc)"><IconX size={12} /></button>
+                          ) : (
+                            <button onClick={() => setTableFull(true)} className={termBtn} aria-label="Fullscreen" title="Fullscreen">
+                              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+                            </button>
+                          )}
                         </div>
                       </div>
                       {tableLoading ? (
-                        <div className="flex items-center gap-3 py-12 justify-center">
-                          <div className="w-5 h-5 border-2 border-zinc-400 border-t-transparent rounded-full animate-spin"/>
-                        </div>
+                        <TermLoading className="py-12" />
                       ) : tableData?.rows?.length > 0 ? (
                         <>
                           <div
                             ref={tableScrollRef}
-                            className="overflow-x-auto pb-3"
+                            className={tableFull ? 'flex-1 min-h-0 overflow-auto pb-3' : 'overflow-x-auto pb-3'}
                             style={{ overscrollBehaviorX: 'contain' }}
                           >
                             <table className="w-full text-xs">
-                              <thead className="bg-zinc-900 border-b border-zinc-700 sticky top-0 z-10">
+                              <thead className="bg-zinc-950 border-b border-zinc-800 sticky top-0 z-10">
                                 <tr>
                                   {Object.keys(tableData.rows[0]).map(col => (
-                                    <th key={col} className="px-3 py-2.5 text-left font-bold uppercase tracking-wider text-zinc-500 whitespace-nowrap bg-zinc-900">{col}</th>
+                                    <th key={col} className="px-3 py-2 text-left font-mono text-[10px] font-normal uppercase tracking-[0.15em] text-zinc-500 whitespace-nowrap bg-zinc-950">{col}</th>
                                   ))}
                                 </tr>
                               </thead>
                               <tbody>
-                                {tableData.rows.map((row, i) => (
-                                  <tr key={i} className="border-t border-zinc-700/60 hover:bg-zinc-700/20">
+                                {visibleRows.map((row, i) => (
+                                  <tr key={i} className="border-t border-zinc-800/70 hover:bg-zinc-900/60">
                                     {Object.values(row).map((val, j) => (
-                                      <td key={j} className="px-3 py-2 text-zinc-100 max-w-xs whitespace-nowrap overflow-hidden text-ellipsis font-mono">
-                                        {val === null ? <span className="text-zinc-600">null</span> : val === true ? <span className="text-green-400">true</span> : val === false ? <span className="text-red-400">false</span> : String(val).length > 80 ? String(val).slice(0, 80) + '…' : String(val)}
+                                      <td key={j} className={`px-3 py-1.5 text-zinc-200 ${tableFull ? 'max-w-xl' : 'max-w-xs'} whitespace-nowrap overflow-hidden text-ellipsis font-mono`} title={val !== null && typeof val !== 'boolean' && cellText(val).length > 40 ? cellText(val) : undefined}>
+                                        {val === null ? <span className="text-zinc-600">null</span> : val === true ? <span className="text-emerald-400">true</span> : val === false ? <span className="text-red-400">false</span> : cellText(val).length > (tableFull ? 240 : 80) ? cellText(val).slice(0, tableFull ? 240 : 80) + '…' : cellText(val)}
                                       </td>
                                     ))}
                                   </tr>
@@ -797,18 +843,18 @@ export default function AdminPanel({ authUsername }) {
                             </table>
                           </div>
                           {tableData.total > tableData.limit && (
-                            <div className="flex items-center justify-between px-4 py-3 border-t border-zinc-700">
-                              <button disabled={tablePage === 0} onClick={() => { const p = tablePage - 1; setTablePage(p); fetchTableData(selectedTable, p, tableUserFilter); }} className={`${btnSecondarySm} disabled:opacity-40`}>← Prev</button>
-                              <span className="text-xs text-zinc-400">Page {tablePage + 1} of {Math.ceil(tableData.total / tableData.limit)}</span>
-                              <button disabled={(tablePage + 1) * tableData.limit >= tableData.total} onClick={() => { const p = tablePage + 1; setTablePage(p); fetchTableData(selectedTable, p, tableUserFilter); }} className={`${btnSecondarySm} disabled:opacity-40`}>Next →</button>
+                            <div className="flex items-center justify-between px-4 py-2.5 border-t border-zinc-800/90 shrink-0">
+                              <button disabled={tablePage === 0} onClick={() => { const p = tablePage - 1; setTablePage(p); fetchTableData(selectedTable, p, tableUserFilter); }} className={termBtn}>← prev</button>
+                              <span className="font-mono text-[11px] text-zinc-500">page {tablePage + 1} / {Math.ceil(tableData.total / tableData.limit)}</span>
+                              <button disabled={(tablePage + 1) * tableData.limit >= tableData.total} onClick={() => { const p = tablePage + 1; setTablePage(p); fetchTableData(selectedTable, p, tableUserFilter); }} className={termBtn}>next →</button>
                             </div>
                           )}
                         </>
                       ) : tableData?.rows?.length === 0 ? (
-                        <p className="px-4 py-8 text-sm text-zinc-500 text-center">Table is empty.</p>
+                        <p className="px-4 py-8 font-mono text-[11px] text-zinc-500 text-center">{tableData.searched ? `no rows match “${tableSearchRef.current}”` : 'table is empty'}</p>
                       ) : null}
                     </div>
-                  )}
+                  </>)}
                 </div>
               </div>
               </div>
@@ -817,51 +863,61 @@ export default function AdminPanel({ authUsername }) {
             {/* LOG */}
             {tab === 'log' && (
               <div className="flex flex-col gap-5">
-                <p className="text-sm text-zinc-400">Every action taken by admins and moderators — who did it, to whom, and when.</p>
+                <p className="font-mono text-[11px] text-zinc-500">every action taken by admins and moderators: who did it, to whom, and when</p>
                 <ModLog />
               </div>
             )}
             {/* ANNOUNCEMENTS */}
             {tab === 'announcements' && (
-              <div className="flex flex-col gap-5">
+              <div className="flex flex-col gap-4">
                 {/* Post new */}
-                <div className={`${card} p-5`}>
-                  <h2 className={`text-xs font-bold uppercase tracking-wider mb-4 text-zinc-400`}>Post Announcement</h2>
-                  <div className="flex flex-col gap-3">
-                    <input value={annForm.title} onChange={e => setAnnForm(f => ({ ...f, title: e.target.value }))} placeholder="Title..." className={input} />
-                    <textarea value={annForm.message} onChange={e => setAnnForm(f => ({ ...f, message: e.target.value }))} rows={3} placeholder="Message..." className={`${input} resize-none`} />
-                    <div className="flex gap-3 items-center">
-                      <select value={annForm.type} onChange={e => setAnnForm(f => ({ ...f, type: e.target.value }))} className={`${input} w-36`}>
-                        <option value="info">Info</option>
-                        <option value="success">Success</option>
-                        <option value="warning">Warning</option>
-                        <option value="error">Error</option>
-                      </select>
-                      {/* Preview */}
-                      {annForm.title && (
-                        <div className={`flex-1 px-3 py-2 rounded-lg border text-sm ${typeColors[annForm.type] || typeColors.info}`}>
+                <Panel title="Post announcement">
+                  <div className="flex flex-col gap-2.5">
+                    <div>
+                      <label className={termLabel}>Title</label>
+                      <input value={annForm.title} onChange={e => setAnnForm(f => ({ ...f, title: e.target.value }))} placeholder="Scheduled maintenance" className={termInput} />
+                    </div>
+                    <div>
+                      <label className={termLabel}>Message</label>
+                      <textarea value={annForm.message} onChange={e => setAnnForm(f => ({ ...f, message: e.target.value }))} rows={3} placeholder="What users should know…" className={`${termInput} resize-none`} />
+                    </div>
+                    <div>
+                      <label className={termLabel}>Type</label>
+                      <div className="flex gap-1.5 flex-wrap">
+                        {['info', 'success', 'warning', 'error'].map(t => (
+                          <button key={t} type="button" onClick={() => setAnnForm(f => ({ ...f, type: t }))}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border font-mono text-[11px] transition ${annForm.type === t ? typeColors[t] : 'border-zinc-800 bg-zinc-900/70 text-zinc-500 hover:text-zinc-300'}`}>
+                            <span className={`w-1.5 h-1.5 rounded-full ${typeDot[t]}`} />{t}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    {/* Preview */}
+                    {annForm.title && (
+                      <div>
+                        <label className={termLabel}>Preview</label>
+                        <div className={`px-3 py-2 rounded-lg border text-sm ${typeColors[annForm.type] || typeColors.info}`}>
                           <span className="font-semibold">{annForm.title}</span>
                           {annForm.message && <span className="ml-2 opacity-80 text-xs">{annForm.message}</span>}
                         </div>
-                      )}
-                    </div>
-                    <button onClick={postAnnouncement} className={btnConfirmSm + ' self-start px-5 py-2'}>Post Announcement</button>
+                      </div>
+                    )}
+                    <button onClick={postAnnouncement} className={`${termBtnGo} self-start mt-1 px-3 py-1.5`}>post announcement</button>
                   </div>
-                </div>
+                </Panel>
 
                 {/* Existing */}
-                <div className={`${card} p-5`}>
-                  <h2 className={`text-xs font-bold uppercase tracking-wider mb-4 text-zinc-400`}>Active Announcements ({announcements.length})</h2>
+                <Panel title="Active announcements" right={String(announcements.length)}>
                   {announcements.length === 0 ? (
-                    <p className={`text-sm text-zinc-400`}>No announcements posted.</p>
+                    <p className="font-mono text-[11px] text-zinc-500 py-6 text-center">no announcements posted</p>
                   ) : (
-                    <div className="flex flex-col gap-3">
+                    <div className="flex flex-col gap-2">
                       {announcements.map(a => (
-                        <div key={a.id} className={`flex items-start gap-3 p-4 rounded-xl border ${typeColors[a.type] || typeColors.info}`}>
+                        <div key={a.id} className={`flex items-start gap-3 p-3 rounded-lg border ${typeColors[a.type] || typeColors.info}`}>
                           <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2 mb-1">
+                            <div className="flex items-center gap-2 mb-0.5">
                               <p className="font-semibold text-sm">{a.title}</p>
-                              <span className="text-xs opacity-60">{new Date(a.createdAt).toLocaleDateString()}</span>
+                              <span className="font-mono text-[10px] opacity-60">{new Date(a.createdAt).toLocaleDateString()}</span>
                             </div>
                             <p className="text-xs opacity-80">{a.message}</p>
                           </div>
@@ -870,11 +926,35 @@ export default function AdminPanel({ authUsername }) {
                       ))}
                     </div>
                   )}
-                </div>
+                </Panel>
               </div>
             )}
           </>
         )}
+      </div>
+
+      {/* Section selector (order-first puts it on the left) */}
+      <aside className={`hidden lg:flex flex-col gap-4 order-first w-60 shrink-0 ${tab === 'database' ? '' : 'sticky top-8'}`}>
+        <Panel title="Sections" flush>
+          <nav className="divide-y divide-zinc-800/70">
+            {SECTIONS.map(sec => {
+              const active = tab === sec.key;
+              const meta = sec.key === 'users' ? stats?.users?.length
+                : sec.key === 'announcements' ? announcements.length
+                : sec.key === 'database' ? (dbSize ? dbSize.dbSizePretty : null)
+                : null;
+              return (
+                <Link key={sec.key} to={sec.path} aria-current={active ? 'page' : undefined}
+                  className={`flex items-center justify-between px-4 py-2 font-mono text-xs transition ${active ? 'bg-emerald-500/10 text-emerald-200 shadow-[inset_2px_0_0_rgba(16,185,129,0.8)]' : 'text-zinc-300 hover:bg-zinc-900/60 hover:text-white'}`}>
+                  <span>{sec.label.toLowerCase()}</span>
+                  {meta != null && <span className={`text-[11px] tabular-nums ${active ? 'text-emerald-200/70' : 'text-zinc-600'}`}>{meta}</span>}
+                </Link>
+              );
+            })}
+          </nav>
+        </Panel>
+        {tab === 'database' && dbSidebar}
+      </aside>
       </div>
     </div>
   );

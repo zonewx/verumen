@@ -36,7 +36,7 @@ function AuthCard({ center = false, children }) {
           Verumen
         </span>
       </div>
-      <div className={`p-5 ${center ? 'text-center' : ''}`}>{children}</div>
+      <div className={`px-5 py-7 sm:py-5 ${center ? 'text-center' : ''}`}>{children}</div>
     </div>
   );
 }
@@ -486,20 +486,20 @@ export default function App() {
         {/* Fills the screen behind the auth card (a flex child would get zero width and clip the animation) */}
         <AuthBackdrop />
         {/* Raised below lg so it doesn't run into the contact line on narrower screens */}
-        <p className="fixed inset-x-0 bottom-10 lg:bottom-4 mx-auto max-w-xl px-4 text-center text-[11px] italic tracking-wide leading-relaxed text-zinc-400 pointer-events-none select-none z-40">
+        <p className="fixed inset-x-0 bottom-11 lg:bottom-4 mx-auto max-w-xl px-4 text-center text-[11px] italic tracking-wide leading-relaxed text-zinc-400 pointer-events-none select-none z-40">
           {/* Dark, blurred backing keeps it readable over the ASCII backdrop */}
           <span className="inline-block px-3 py-1 rounded-md bg-zinc-950/80 backdrop-blur-sm">
             Verumen operates independently and is not affiliated with any other entity.
           </span>
         </p>
-        <p className="fixed bottom-4 right-5 text-xs text-zinc-500 pointer-events-none select-none z-50">Issues? contact: <a href="mailto:w@verumen.com" className="text-zinc-400 hover:text-zinc-300 transition pointer-events-auto">w@verumen.com</a></p>
+        <p className="fixed bottom-4 inset-x-0 text-center sm:inset-x-auto sm:right-5 sm:text-right text-xs text-zinc-500 pointer-events-none select-none z-50">Issues? contact: <a href="mailto:w@verumen.com" className="text-zinc-400 hover:text-zinc-300 transition pointer-events-auto">w@verumen.com</a></p>
       </>
     );
 
     if (isForgot) return (
       <div className="relative flex h-screen items-center justify-center bg-zinc-950 text-white overflow-hidden">
         {authBackground}
-        <div className="relative w-full max-w-[296px] mx-4 flex flex-col items-center">
+        <div className="relative w-full max-w-[264px] sm:max-w-[296px] mx-4 flex flex-col items-center">
           <AuthCard>
             <h1 className="mb-4 text-center text-base font-semibold text-white tracking-tight">Forgot password?</h1>
             {authError && <div className="bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2.5 mb-4 text-sm text-red-400">{authError}</div>}
@@ -525,7 +525,7 @@ export default function App() {
     if (authMode === 'verify-pending') return (
       <div className="relative flex h-screen items-center justify-center bg-zinc-950 text-white overflow-hidden">
         {authBackground}
-        <div className="relative w-full max-w-[296px] mx-4 flex flex-col items-center">
+        <div className="relative w-full max-w-[264px] sm:max-w-[296px] mx-4 flex flex-col items-center">
           <AuthCard center>
             <div className="w-10 h-10 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center mx-auto mb-4">
               <svg className="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
@@ -543,7 +543,7 @@ export default function App() {
     if (isForgotSent) return (
       <div className="relative flex h-screen items-center justify-center bg-zinc-950 text-white overflow-hidden">
         {authBackground}
-        <div className="relative w-full max-w-[296px] mx-4 flex flex-col items-center">
+        <div className="relative w-full max-w-[264px] sm:max-w-[296px] mx-4 flex flex-col items-center">
           <AuthCard center>
             <div className="w-10 h-10 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center mx-auto mb-4">
               <svg className="w-5 h-5 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
@@ -560,7 +560,7 @@ export default function App() {
     if (isReset) return (
       <div className="relative flex h-screen items-center justify-center bg-zinc-950 text-white overflow-hidden">
         {authBackground}
-        <div className="relative w-full max-w-[296px] mx-4 flex flex-col items-center">
+        <div className="relative w-full max-w-[264px] sm:max-w-[296px] mx-4 flex flex-col items-center">
           <AuthCard>
             <p className="text-sm text-zinc-400 mb-4">Enter your new password.</p>
             {authError && <div className="bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2.5 mb-4 text-sm text-red-400">{authError}</div>}
@@ -592,7 +592,7 @@ export default function App() {
     if (isVerifyEmail) return (
       <div className="relative flex h-screen items-center justify-center bg-zinc-950 text-white overflow-hidden">
         {authBackground}
-        <div className="relative w-full max-w-[296px] mx-4 flex flex-col items-center">
+        <div className="relative w-full max-w-[264px] sm:max-w-[296px] mx-4 flex flex-col items-center">
           <AuthCard center>
             <EmailVerifyView token={emailVerifyToken} onDone={() => { window.history.replaceState({}, '', '/'); setAuthMode('login'); setSessionExpiredMsg('Email verified — please sign in.'); }}/>
           </AuthCard>
@@ -605,7 +605,7 @@ export default function App() {
       <div className="relative flex h-screen items-center justify-center bg-zinc-950 text-white overflow-hidden">
         {authBackground}
 
-        <div className="relative w-full max-w-[296px] mx-4 flex flex-col items-center">
+        <div className="relative w-full max-w-[264px] sm:max-w-[296px] mx-4 flex flex-col items-center">
           <AuthCard>
             <h1 className="mb-4 text-center text-base font-semibold text-white tracking-tight">{isSignup ? 'Create account' : 'Sign in'}</h1>
             {sessionExpiredMsg && (

@@ -6,6 +6,14 @@ import { flash } from './flash';
 import { card, input, label, btn, btnPrimary, btnSecondary, btnConfirm, contentColumn } from './ui';
 import { IconX, IconImage } from './icons';
 
+// Item search: the query is split into words, and a name matches when it contains every word, in any order
+// ("karambit lore" finds "★ Karambit | Lore (Field-Tested)"). An empty query matches everything.
+function matchesWords(name, query) {
+  const words = (query || '').toLowerCase().split(/[\s|★™]+/).filter(Boolean);
+  const hay = (name || '').toLowerCase();
+  return words.every(w => hay.includes(w));
+}
+
 
 // Vanilla = special item (★) with no skin pattern (no |)
 const withVanilla = n => (n && n.includes('★') && !n.includes('|')) ? `${n} | Vanilla` : (n || '');
@@ -662,7 +670,7 @@ const [inventory, setInventory] = useState(() => apiCache.get('/api/cs/inventory
       if (filterSold === 'sold') return i.sold;
       return true;
     })
-    .filter(i => !trackerSearch || i.skin_name.toLowerCase().includes(trackerSearch.toLowerCase()))
+    .filter(i => matchesWords(i.skin_name, trackerSearch))
     .sort((a, b) => {
       let av = a[sortCol], bv = b[sortCol];
       if (sortCol === 'pnl') {
@@ -769,7 +777,7 @@ const [inventory, setInventory] = useState(() => apiCache.get('/api/cs/inventory
                 </div>
                 {steamInventory && (() => {
                   const _tradable = steamInventory.items.filter(i => i.tradable);
-                  const _filtered = invSearch ? _tradable.filter(i => i.name.toLowerCase().includes(invSearch.toLowerCase())) : _tradable;
+                  const _filtered = invSearch ? _tradable.filter(i => matchesWords(i.name, invSearch)) : _tradable;
                   return (
                     <div className="flex-1 flex justify-center">
                       <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg border bg-zinc-800 border-zinc-700 w-full max-w-xs">
@@ -840,7 +848,7 @@ const [inventory, setInventory] = useState(() => apiCache.get('/api/cs/inventory
   Master: 7, Distinguished: 6, Exceptional: 5, Superior: 4,
 };
                 const tradable = steamInventory.items.filter(i=>i.tradable);
-                const filtered = invSearch ? tradable.filter(i => i.name.toLowerCase().includes(invSearch.toLowerCase())) : tradable;
+                const filtered = invSearch ? tradable.filter(i => matchesWords(i.name, invSearch)) : tradable;
                 const sorted = invSort === 'rarity'
                   ? [...filtered].sort((a, b) => (RARITY_RANK[b.rarity] ?? -1) - (RARITY_RANK[a.rarity] ?? -1))
                   : filtered;
@@ -1058,7 +1066,7 @@ const [inventory, setInventory] = useState(() => apiCache.get('/api/cs/inventory
   // Agents
   Master: 7, Distinguished: 6, Exceptional: 5, Superior: 4,
 };
-                                        const filtered = modalInventory.filter(i => !modalInvSearch || i.name.toLowerCase().includes(modalInvSearch.toLowerCase()));
+                                        const filtered = modalInventory.filter(i => matchesWords(i.name, modalInvSearch));
                                         const displayed = modalInvSort === 'rarity' ? [...filtered].sort((a, b) => (RARITY_RANK[b.rarity] ?? -1) - (RARITY_RANK[a.rarity] ?? -1)) : filtered;
                                         return displayed;
                                       })().map(item => {
@@ -1324,7 +1332,7 @@ const [inventory, setInventory] = useState(() => apiCache.get('/api/cs/inventory
                               ) : (
                                 <div className="grid grid-cols-5 sm:grid-cols-6 md:grid-cols-7 gap-2 max-h-96 overflow-y-auto">
                                   {modalInventory
-                                    .filter(i => !editInvSearch || i.name.toLowerCase().includes(editInvSearch.toLowerCase()))
+                                    .filter(i => matchesWords(i.name, editInvSearch))
                                     .map(item => {
                                       const isAttached = selectedEditItem?.assetId === item.assetId || (!selectedEditItem && editForm.steam_asset_id === item.assetId);
                                       return (
