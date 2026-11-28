@@ -7,6 +7,7 @@ import { getToken, setToken, clearToken } from './tokenStore';
 import { IconAlert } from './icons';
 import { flash } from './flash';
 import { startPresence, stopPresence } from './presence';
+import AuthBackdrop from './AuthBackdrop';
 
 const CSSkins = lazy(() => import('./CSSkins'));
 const ProfilePageView = lazy(() => import('./ProfilePageView'));
@@ -22,6 +23,22 @@ function ProfileRoute({ authUsername, authToken, shellProps }) {
   const { username } = useParams();
   const viewUser = username || null;
   return <PageShell {...shellProps}><ProfilePageView authUsername={authUsername} viewUsername={viewUser} authToken={authToken}/></PageShell>;
+}
+
+// Card shared by the logged-out screens: a translucent panel with a monospace header strip that echoes the ASCII backdrop.
+// It's defined at module scope so the inputs inside it keep focus while the user types.
+function AuthCard({ center = false, children }) {
+  return (
+    <div data-ascii-quiet className="relative w-full rounded-xl border border-zinc-800/90 bg-zinc-950/70 backdrop-blur-md shadow-2xl shadow-black/60 overflow-hidden">
+      <div className="flex items-center px-4 h-9 border-b border-zinc-800/90 font-mono text-[10px] uppercase tracking-[0.2em] select-none">
+        <span className="flex items-center gap-2 text-zinc-300">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.8)]" />
+          Verumen
+        </span>
+      </div>
+      <div className={`p-5 ${center ? 'text-center' : ''}`}>{children}</div>
+    </div>
+  );
 }
 
 function PageShell({ title, children }) {
@@ -83,10 +100,6 @@ function clearUserStorage() {
 export default function App() {
   const navigate = useNavigate();
   const location = useLocation();
-
-  // ── Aurora canvas (login page only) ────────────────────────────────────────
-  const auroraCanvas = useRef(null);
-  const auroraRaf    = useRef(null);
 
   // ── Auth ───────────────────────────────────────────────────────────────────
   // Start in 'loading' when a stored username exists so we can verify the
@@ -187,52 +200,6 @@ export default function App() {
     }
     return res;
   }, []);
-
-  // ── Aurora canvas animation ────────────────────────────────────────────────
-  useEffect(() => {
-    if (authStatus === 'logged-in') return;
-    const canvas = auroraCanvas.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-
-    const resize = () => { canvas.width = window.innerWidth; canvas.height = window.innerHeight; };
-    resize();
-    window.addEventListener('resize', resize);
-
-    // Orbs: normalized base pos, lissajous coefficients, color, opacity
-    const orbs = [
-      { bx: 0.18, by: 0.25, ax: 0.22, ay: 0.18, fx: 0.00028, fy: 0.00019, ph: 0.0, r: 0.42, rgb: [14, 165, 233],  a: 0.55 },
-      { bx: 0.80, by: 0.70, ax: 0.20, ay: 0.22, fx: 0.00020, fy: 0.00031, ph: 2.1, r: 0.45, rgb: [2,  132, 199],  a: 0.50 },
-      { bx: 0.50, by: 0.10, ax: 0.28, ay: 0.15, fx: 0.00033, fy: 0.00024, ph: 1.3, r: 0.35, rgb: [56, 189, 248],  a: 0.45 },
-      { bx: 0.15, by: 0.80, ax: 0.18, ay: 0.20, fx: 0.00025, fy: 0.00037, ph: 4.2, r: 0.32, rgb: [3,  105, 161],  a: 0.40 },
-      { bx: 0.78, by: 0.18, ax: 0.24, ay: 0.26, fx: 0.00022, fy: 0.00028, ph: 3.0, r: 0.36, rgb: [125,211, 252],  a: 0.35 },
-    ];
-
-    const draw = (ts) => {
-      const W = canvas.width, H = canvas.height;
-      ctx.clearRect(0, 0, W, H);
-      ctx.globalCompositeOperation = 'screen';
-
-      for (const o of orbs) {
-        const x = (o.bx + Math.sin(ts * o.fx + o.ph) * o.ax) * W;
-        const y = (o.by + Math.cos(ts * o.fy + o.ph) * o.ay) * H;
-        const r = o.r * Math.min(W, H);
-        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-        const [rr, gg, bb] = o.rgb;
-        g.addColorStop(0,   `rgba(${rr},${gg},${bb},${o.a})`);
-        g.addColorStop(0.4, `rgba(${rr},${gg},${bb},${o.a * 0.4})`);
-        g.addColorStop(1,   `rgba(${rr},${gg},${bb},0)`);
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      auroraRaf.current = requestAnimationFrame(draw);
-    };
-    auroraRaf.current = requestAnimationFrame(draw);
-    return () => { cancelAnimationFrame(auroraRaf.current); window.removeEventListener('resize', resize); };
-  }, [authStatus, authMode]);
 
   // ── Token refresh ──────────────────────────────────────────────────────────
   useEffect(() => {
@@ -515,54 +482,42 @@ export default function App() {
     const isVerifyEmail = authMode === 'verify-email';
 
     const authBackground = (
-      <div className="relative flex h-screen items-center justify-center bg-zinc-950 text-white overflow-hidden">
-        <canvas ref={auroraCanvas} className="absolute inset-0 w-full h-full pointer-events-none" style={{filter:'blur(48px)'}}/>
-        <svg className="absolute inset-0 w-full h-full pointer-events-none" style={{opacity:0.045}}>
-          <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.75" numOctaves="4" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>
-          <rect width="100%" height="100%" filter="url(#grain)"/>
-        </svg>
-        <div className="absolute inset-0 pointer-events-none" style={{background:'radial-gradient(ellipse at 50% 50%, transparent 35%, rgba(0,0,0,0.75) 100%)'}} />
+      <>
+        {/* Fills the screen behind the auth card (a flex child would get zero width and clip the animation) */}
+        <AuthBackdrop />
         {/* Raised below lg so it doesn't run into the contact line on narrower screens */}
-        <p className="fixed inset-x-0 bottom-10 lg:bottom-4 mx-auto max-w-xl px-4 text-center text-[11px] italic tracking-wide leading-relaxed text-zinc-600 pointer-events-none select-none z-40">
-          Verumen operates independently and is not affiliated with any other entity.
+        <p className="fixed inset-x-0 bottom-10 lg:bottom-4 mx-auto max-w-xl px-4 text-center text-[11px] italic tracking-wide leading-relaxed text-zinc-400 pointer-events-none select-none z-40">
+          {/* Dark, blurred backing keeps it readable over the ASCII backdrop */}
+          <span className="inline-block px-3 py-1 rounded-md bg-zinc-950/80 backdrop-blur-sm">
+            Verumen operates independently and is not affiliated with any other entity.
+          </span>
         </p>
         <p className="fixed bottom-4 right-5 text-xs text-zinc-500 pointer-events-none select-none z-50">Issues? contact: <a href="mailto:w@verumen.com" className="text-zinc-400 hover:text-zinc-300 transition pointer-events-auto">w@verumen.com</a></p>
-      </div>
-    );
-
-    const AuthLogo = () => (
-      <div className="text-center mb-7">
-        <div className="inline-flex items-center justify-center w-14 h-14 mb-4">
-          <img src="/logo.png" alt="Verumen" className="w-14 h-14 object-contain"/>
-        </div>
-        <h1 className="text-2xl font-bold text-white" style={{letterSpacing:'-0.02em'}}>Verumen</h1>
-      </div>
+      </>
     );
 
     if (isForgot) return (
       <div className="relative flex h-screen items-center justify-center bg-zinc-950 text-white overflow-hidden">
         {authBackground}
-        <div className="relative w-full max-w-xs mx-4 flex flex-col items-center">
-          <div className="relative w-full bg-zinc-900 border border-zinc-800 rounded-2xl p-8 shadow-2xl">
-            <div className="absolute top-0 left-8 right-8 h-px bg-gradient-to-r from-transparent via-white/10 to-transparent"/>
-            <AuthLogo/>
-            <p className="text-sm text-zinc-400 text-center mb-5 -mt-2">Enter your email and we'll send a reset link.</p>
-            {authError && <div className="bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3 mb-5 text-sm text-red-400">{authError}</div>}
-            <div className="flex flex-col gap-4">
+        <div className="relative w-full max-w-[296px] mx-4 flex flex-col items-center">
+          <AuthCard>
+            <h1 className="mb-4 text-center text-base font-semibold text-white tracking-tight">Forgot password?</h1>
+            {authError && <div className="bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2.5 mb-4 text-sm text-red-400">{authError}</div>}
+            <div className="flex flex-col gap-3">
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-600 pointer-events-none">
                   <svg className="w-4 h-4" viewBox="0 0 16 16" fill="currentColor"><path d="M0 4a2 2 0 012-2h12a2 2 0 012 2v8a2 2 0 01-2 2H2a2 2 0 01-2-2V4zm2-1a1 1 0 00-1 1v.217l7 4.2 7-4.2V4a1 1 0 00-1-1H2zm13 2.383l-4.758 2.855L15 11.114V5.383zm-.034 6.878L9.271 8.82 8 9.583 6.728 8.82l-5.694 3.44A1 1 0 002 13h12a1 1 0 00.966-.739zM1 11.114l4.758-2.876L1 5.383v5.731z"/></svg>
                 </span>
                 <input type="email" value={authForm.email} onChange={e=>setAuthForm(f=>({...f,email:e.target.value}))} onKeyDown={e=>e.key==='Enter'&&handleForgotPassword()} autoFocus placeholder="Enter your email"
-                  className="w-full pl-9 pr-4 py-3 rounded-xl border text-sm outline-none transition bg-zinc-800/60 border-zinc-700/60 text-white placeholder-zinc-600 focus:border-zinc-500/60 focus:ring-2 focus:ring-zinc-500/15"/>
+                  className="w-full pl-9 pr-4 py-2.5 rounded-lg border text-sm outline-none transition bg-zinc-900/70 border-zinc-800 text-white placeholder-zinc-600 focus:border-emerald-500/40 focus:ring-2 focus:ring-emerald-500/10"/>
               </div>
-              <button onClick={handleForgotPassword} disabled={authLoading} className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold py-3 rounded-xl transition text-sm">
+              <button onClick={handleForgotPassword} disabled={authLoading} className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg transition text-sm">
                 {authLoading ? <span className="flex items-center justify-center gap-2"><span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"/>Sending...</span> : 'Send Reset Link'}
               </button>
               <button onClick={()=>{setAuthMode('login');setAuthError('');}} className="text-sm text-center text-zinc-400 hover:text-zinc-200 transition">Back to sign in</button>
             </div>
-          </div>
-          <p className="mt-6 text-xs text-zinc-700">© {new Date().getFullYear()}</p>
+          </AuthCard>
+          <p className="mt-4 px-2.5 py-0.5 rounded-md bg-zinc-950/80 backdrop-blur-sm font-mono text-[10px] tracking-[0.2em] text-zinc-400">© {new Date().getFullYear()}</p>
         </div>
       </div>
     );
@@ -570,18 +525,17 @@ export default function App() {
     if (authMode === 'verify-pending') return (
       <div className="relative flex h-screen items-center justify-center bg-zinc-950 text-white overflow-hidden">
         {authBackground}
-        <div className="relative w-full max-w-xs mx-4 flex flex-col items-center">
-          <div className="relative w-full bg-zinc-900 border border-zinc-800 rounded-2xl p-8 shadow-2xl text-center">
-            <div className="absolute top-0 left-8 right-8 h-px bg-gradient-to-r from-transparent via-white/10 to-transparent"/>
-            <div className="w-12 h-12 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center mx-auto mb-4">
-              <svg className="w-6 h-6 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+        <div className="relative w-full max-w-[296px] mx-4 flex flex-col items-center">
+          <AuthCard center>
+            <div className="w-10 h-10 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center mx-auto mb-4">
+              <svg className="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
             </div>
             <p className="font-bold text-white mb-2">Verify your email</p>
             <p className="text-sm text-zinc-400 mb-2">Account created! A verification link has been sent to <span className="text-zinc-300">{authForm.email}</span>.</p>
             <p className="text-sm text-zinc-500 mb-6">Click the link in that email to activate your account. It expires in 24 hours.</p>
             <button onClick={()=>{setAuthMode('login');setAuthError('');}} className="text-sm text-zinc-400 hover:text-zinc-200 transition">Back to sign in</button>
-          </div>
-          <p className="mt-6 text-xs text-zinc-700">© {new Date().getFullYear()}</p>
+          </AuthCard>
+          <p className="mt-4 px-2.5 py-0.5 rounded-md bg-zinc-950/80 backdrop-blur-sm font-mono text-[10px] tracking-[0.2em] text-zinc-400">© {new Date().getFullYear()}</p>
         </div>
       </div>
     );
@@ -589,17 +543,16 @@ export default function App() {
     if (isForgotSent) return (
       <div className="relative flex h-screen items-center justify-center bg-zinc-950 text-white overflow-hidden">
         {authBackground}
-        <div className="relative w-full max-w-xs mx-4 flex flex-col items-center">
-          <div className="relative w-full bg-zinc-900 border border-zinc-800 rounded-2xl p-8 shadow-2xl text-center">
-            <div className="absolute top-0 left-8 right-8 h-px bg-gradient-to-r from-transparent via-white/10 to-transparent"/>
-            <div className="w-12 h-12 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center mx-auto mb-4">
-              <svg className="w-6 h-6 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+        <div className="relative w-full max-w-[296px] mx-4 flex flex-col items-center">
+          <AuthCard center>
+            <div className="w-10 h-10 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center mx-auto mb-4">
+              <svg className="w-5 h-5 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
             </div>
             <p className="font-bold text-white mb-2">Check your email</p>
             <p className="text-sm text-zinc-400 mb-6">If an account exists for <span className="text-zinc-300">{authForm.email}</span>, a reset link has been sent. It expires in 10 minutes.</p>
             <button onClick={()=>{setAuthMode('login');setAuthError('');}} className="text-sm text-zinc-400 hover:text-zinc-200 transition">Back to sign in</button>
-          </div>
-          <p className="mt-6 text-xs text-zinc-700">© {new Date().getFullYear()}</p>
+          </AuthCard>
+          <p className="mt-4 px-2.5 py-0.5 rounded-md bg-zinc-950/80 backdrop-blur-sm font-mono text-[10px] tracking-[0.2em] text-zinc-400">© {new Date().getFullYear()}</p>
         </div>
       </div>
     );
@@ -607,33 +560,31 @@ export default function App() {
     if (isReset) return (
       <div className="relative flex h-screen items-center justify-center bg-zinc-950 text-white overflow-hidden">
         {authBackground}
-        <div className="relative w-full max-w-xs mx-4 flex flex-col items-center">
-          <div className="relative w-full bg-zinc-900 border border-zinc-800 rounded-2xl p-8 shadow-2xl">
-            <div className="absolute top-0 left-8 right-8 h-px bg-gradient-to-r from-transparent via-white/10 to-transparent"/>
-            <AuthLogo/>
-            <p className="text-sm text-zinc-400 text-center mb-5 -mt-2">Enter your new password.</p>
-            {authError && <div className="bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3 mb-5 text-sm text-red-400">{authError}</div>}
-            <div className="flex flex-col gap-4">
+        <div className="relative w-full max-w-[296px] mx-4 flex flex-col items-center">
+          <AuthCard>
+            <p className="text-sm text-zinc-400 mb-4">Enter your new password.</p>
+            {authError && <div className="bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2.5 mb-4 text-sm text-red-400">{authError}</div>}
+            <div className="flex flex-col gap-3">
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-600 pointer-events-none">
                   <svg className="w-4 h-4" viewBox="0 0 16 16" fill="currentColor"><path d="M11 7V5a3 3 0 00-6 0v2H4a1 1 0 00-1 1v5a1 1 0 001 1h8a1 1 0 001-1V8a1 1 0 00-1-1h-1zM6 5a2 2 0 014 0v2H6V5zm2 6a1 1 0 110-2 1 1 0 010 2z"/></svg>
                 </span>
                 <input type="password" value={authForm.password} onChange={e=>setAuthForm(f=>({...f,password:e.target.value}))} onKeyDown={e=>e.key==='Enter'&&handleResetPassword()} autoFocus placeholder="New password (6+ chars)"
-                  className="w-full pl-9 pr-4 py-3 rounded-xl border text-sm outline-none transition bg-zinc-800/60 border-zinc-700/60 text-white placeholder-zinc-600 focus:border-zinc-500/60 focus:ring-2 focus:ring-zinc-500/15"/>
+                  className="w-full pl-9 pr-4 py-2.5 rounded-lg border text-sm outline-none transition bg-zinc-900/70 border-zinc-800 text-white placeholder-zinc-600 focus:border-emerald-500/40 focus:ring-2 focus:ring-emerald-500/10"/>
               </div>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-600 pointer-events-none">
                   <svg className="w-4 h-4" viewBox="0 0 16 16" fill="currentColor"><path d="M11 7V5a3 3 0 00-6 0v2H4a1 1 0 00-1 1v5a1 1 0 001 1h8a1 1 0 001-1V8a1 1 0 00-1-1h-1zM6 5a2 2 0 014 0v2H6V5zm2 6a1 1 0 110-2 1 1 0 010 2z"/></svg>
                 </span>
                 <input type="password" value={authForm.confirmPassword} onChange={e=>setAuthForm(f=>({...f,confirmPassword:e.target.value}))} onKeyDown={e=>e.key==='Enter'&&handleResetPassword()} placeholder="Confirm new password"
-                  className="w-full pl-9 pr-4 py-3 rounded-xl border text-sm outline-none transition bg-zinc-800/60 border-zinc-700/60 text-white placeholder-zinc-600 focus:border-zinc-500/60 focus:ring-2 focus:ring-zinc-500/15"/>
+                  className="w-full pl-9 pr-4 py-2.5 rounded-lg border text-sm outline-none transition bg-zinc-900/70 border-zinc-800 text-white placeholder-zinc-600 focus:border-emerald-500/40 focus:ring-2 focus:ring-emerald-500/10"/>
               </div>
-              <button onClick={handleResetPassword} disabled={authLoading} className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold py-3 rounded-xl transition text-sm">
+              <button onClick={handleResetPassword} disabled={authLoading} className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg transition text-sm">
                 {authLoading ? <span className="flex items-center justify-center gap-2"><span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"/>Updating...</span> : 'Set New Password'}
               </button>
             </div>
-          </div>
-          <p className="mt-6 text-xs text-zinc-700">© {new Date().getFullYear()}</p>
+          </AuthCard>
+          <p className="mt-4 px-2.5 py-0.5 rounded-md bg-zinc-950/80 backdrop-blur-sm font-mono text-[10px] tracking-[0.2em] text-zinc-400">© {new Date().getFullYear()}</p>
         </div>
       </div>
     );
@@ -641,13 +592,11 @@ export default function App() {
     if (isVerifyEmail) return (
       <div className="relative flex h-screen items-center justify-center bg-zinc-950 text-white overflow-hidden">
         {authBackground}
-        <div className="relative w-full max-w-xs mx-4 flex flex-col items-center">
-          <div className="relative w-full bg-zinc-900 border border-zinc-800 rounded-2xl p-8 shadow-2xl text-center">
-            <div className="absolute top-0 left-8 right-8 h-px bg-gradient-to-r from-transparent via-white/10 to-transparent"/>
-            <AuthLogo/>
+        <div className="relative w-full max-w-[296px] mx-4 flex flex-col items-center">
+          <AuthCard center>
             <EmailVerifyView token={emailVerifyToken} onDone={() => { window.history.replaceState({}, '', '/'); setAuthMode('login'); setSessionExpiredMsg('Email verified — please sign in.'); }}/>
-          </div>
-          <p className="mt-6 text-xs text-zinc-700">© {new Date().getFullYear()}</p>
+          </AuthCard>
+          <p className="mt-4 px-2.5 py-0.5 rounded-md bg-zinc-950/80 backdrop-blur-sm font-mono text-[10px] tracking-[0.2em] text-zinc-400">© {new Date().getFullYear()}</p>
         </div>
       </div>
     );
@@ -656,17 +605,11 @@ export default function App() {
       <div className="relative flex h-screen items-center justify-center bg-zinc-950 text-white overflow-hidden">
         {authBackground}
 
-        <div className="relative w-full max-w-xs mx-4 flex flex-col items-center">
-          {/* Form card */}
-          <div className="relative w-full bg-zinc-900 border border-zinc-800 rounded-2xl p-8 shadow-2xl">
-            {/* Glass top-edge highlight */}
-            <div className="absolute top-0 left-8 right-8 h-px bg-gradient-to-r from-transparent via-white/10 to-transparent"/>
-            {/* Title */}
-            <div className="flex items-center justify-center h-[104px] mb-7">
-              <h1 className="text-2xl font-bold text-white" style={{letterSpacing:'-0.02em'}}>Verumen</h1>
-            </div>
+        <div className="relative w-full max-w-[296px] mx-4 flex flex-col items-center">
+          <AuthCard>
+            <h1 className="mb-4 text-center text-base font-semibold text-white tracking-tight">{isSignup ? 'Create account' : 'Sign in'}</h1>
             {sessionExpiredMsg && (
-              <div className="flex items-start gap-3 bg-amber-500/10 border border-amber-500/20 rounded-xl px-4 py-3.5 mb-5">
+              <div className="flex items-start gap-3 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-3 mb-4">
                 <svg className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
                 <div>
                   <p className="text-sm font-semibold text-amber-300">Your session has expired.</p>
@@ -675,9 +618,9 @@ export default function App() {
               </div>
             )}
             {authError && (
-              <div className="bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3 mb-5 text-sm text-red-400">{authError}</div>
+              <div className="bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2.5 mb-4 text-sm text-red-400">{authError}</div>
             )}
-            <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-3">
               {/* Username */}
               <div>
                 <div className="relative">
@@ -685,7 +628,7 @@ export default function App() {
                     <svg className="w-4 h-4" viewBox="0 0 16 16" fill="currentColor"><path d="M8 8a3 3 0 100-6 3 3 0 000 6zm-4.5 5c0-2 2-3.5 4.5-3.5s4.5 1.5 4.5 3.5H3.5z"/></svg>
                   </span>
                   <input type="text" value={authForm.username} onChange={e=>setAuthForm(f=>({...f,username:e.target.value}))} onKeyDown={e=>e.key==='Enter'&&handleAuth()} autoFocus placeholder="Enter username"
-                    className="w-full pl-9 pr-4 py-3 rounded-xl border text-sm outline-none transition bg-zinc-800/60 border-zinc-700/60 text-white placeholder-zinc-600 focus:border-zinc-500/60 focus:ring-2 focus:ring-zinc-500/15"/>
+                    className="w-full pl-9 pr-4 py-2.5 rounded-lg border text-sm outline-none transition bg-zinc-900/70 border-zinc-800 text-white placeholder-zinc-600 focus:border-emerald-500/40 focus:ring-2 focus:ring-emerald-500/10"/>
                 </div>
               </div>
               {/* Email (signup only) */}
@@ -696,7 +639,7 @@ export default function App() {
                       <svg className="w-4 h-4" viewBox="0 0 16 16" fill="currentColor"><path d="M0 4a2 2 0 012-2h12a2 2 0 012 2v8a2 2 0 01-2 2H2a2 2 0 01-2-2V4zm2-1a1 1 0 00-1 1v.217l7 4.2 7-4.2V4a1 1 0 00-1-1H2zm13 2.383l-4.758 2.855L15 11.114V5.383zm-.034 6.878L9.271 8.82 8 9.583 6.728 8.82l-5.694 3.44A1 1 0 002 13h12a1 1 0 00.966-.739zM1 11.114l4.758-2.876L1 5.383v5.731z"/></svg>
                     </span>
                     <input type="email" value={authForm.email} onChange={e=>setAuthForm(f=>({...f,email:e.target.value}))} onKeyDown={e=>e.key==='Enter'&&handleAuth()} placeholder="Enter email address"
-                      className="w-full pl-9 pr-4 py-3 rounded-xl border text-sm outline-none transition bg-zinc-800/60 border-zinc-700/60 text-white placeholder-zinc-600 focus:border-zinc-500/60 focus:ring-2 focus:ring-zinc-500/15"/>
+                      className="w-full pl-9 pr-4 py-2.5 rounded-lg border text-sm outline-none transition bg-zinc-900/70 border-zinc-800 text-white placeholder-zinc-600 focus:border-emerald-500/40 focus:ring-2 focus:ring-emerald-500/10"/>
                   </div>
                 </div>
               )}
@@ -707,7 +650,7 @@ export default function App() {
                     <svg className="w-4 h-4" viewBox="0 0 16 16" fill="currentColor"><path d="M11 7V5a3 3 0 00-6 0v2H4a1 1 0 00-1 1v5a1 1 0 001 1h8a1 1 0 001-1V8a1 1 0 00-1-1h-1zM6 5a2 2 0 014 0v2H6V5zm2 6a1 1 0 110-2 1 1 0 010 2z"/></svg>
                   </span>
                   <input type={showPassword?'text':'password'} value={authForm.password} onChange={e=>setAuthForm(f=>({...f,password:e.target.value}))} onKeyDown={e=>e.key==='Enter'&&handleAuth()} placeholder="Enter password"
-                    className="w-full pl-9 pr-10 py-3 rounded-xl border text-sm outline-none transition bg-zinc-800/60 border-zinc-700/60 text-white placeholder-zinc-600 focus:border-zinc-500/60 focus:ring-2 focus:ring-zinc-500/15"/>
+                    className="w-full pl-9 pr-10 py-2.5 rounded-lg border text-sm outline-none transition bg-zinc-900/70 border-zinc-800 text-white placeholder-zinc-600 focus:border-emerald-500/40 focus:ring-2 focus:ring-emerald-500/10"/>
                   <button type="button" onClick={()=>setShowPassword(s=>!s)} className={`absolute right-3 top-1/2 -translate-y-1/2 transition ${showPassword?'text-zinc-300':'text-zinc-500 hover:text-zinc-300'}`}>
                     {showPassword
                       ? <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
@@ -723,7 +666,7 @@ export default function App() {
                       <svg className="w-4 h-4" viewBox="0 0 16 16" fill="currentColor"><path d="M11 7V5a3 3 0 00-6 0v2H4a1 1 0 00-1 1v5a1 1 0 001 1h8a1 1 0 001-1V8a1 1 0 00-1-1h-1zM6 5a2 2 0 014 0v2H6V5zm2 6a1 1 0 110-2 1 1 0 010 2z"/></svg>
                     </span>
                     <input type={showConfirmPassword?'text':'password'} value={authForm.confirmPassword} onChange={e=>setAuthForm(f=>({...f,confirmPassword:e.target.value}))} onKeyDown={e=>e.key==='Enter'&&handleAuth()} placeholder="Confirm password"
-                      className="w-full pl-9 pr-10 py-3 rounded-xl border text-sm outline-none transition bg-zinc-800/60 border-zinc-700/60 text-white placeholder-zinc-600 focus:border-zinc-500/60 focus:ring-2 focus:ring-zinc-500/15"/>
+                      className="w-full pl-9 pr-10 py-2.5 rounded-lg border text-sm outline-none transition bg-zinc-900/70 border-zinc-800 text-white placeholder-zinc-600 focus:border-emerald-500/40 focus:ring-2 focus:ring-emerald-500/10"/>
                     <button type="button" onClick={()=>setShowConfirmPassword(s=>!s)} className={`absolute right-3 top-1/2 -translate-y-1/2 transition ${showConfirmPassword?'text-zinc-300':'text-zinc-500 hover:text-zinc-300'}`}>
                       {showConfirmPassword
                         ? <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
@@ -733,7 +676,7 @@ export default function App() {
                 </div>
               )}
               <button onClick={handleAuth} disabled={authLoading}
-                className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold py-3 rounded-xl transition text-sm mt-1">
+                className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg transition text-sm mt-1">
                 {authLoading?<span className="flex items-center justify-center gap-2"><span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"/>Signing in...</span>:isSignup?'Create Account':'Sign In'}
               </button>
               <div className="flex flex-col items-center gap-1">
@@ -750,8 +693,8 @@ export default function App() {
                 {!isSignup && <button onClick={()=>{setAuthMode('forgot-password');setAuthError('');setAuthForm(f=>({...f,email:''}));}} className="text-xs font-semibold text-center text-zinc-400 hover:text-zinc-200 transition">Forgot password?</button>}
               </div>
             </div>
-          </div>
-          <p className="mt-6 text-xs text-zinc-700">© {new Date().getFullYear()}</p>
+          </AuthCard>
+          <p className="mt-4 px-2.5 py-0.5 rounded-md bg-zinc-950/80 backdrop-blur-sm font-mono text-[10px] tracking-[0.2em] text-zinc-400">© {new Date().getFullYear()}</p>
         </div>
       </div>
     );
