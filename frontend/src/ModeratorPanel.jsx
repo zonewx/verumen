@@ -4,7 +4,7 @@ import { getToken } from './tokenStore';
 import { flash } from './flash';
 import { IconX, IconRefresh } from './icons';
 import ModLog from './ModLog';
-import { termBtn, termBtnGo, termBtnDanger, termInput, termCard, termLabel, termStrip, Panel, Stat, AsciiBar, Dot, TermLoading, Badge } from './term';
+import { termBtn, termBtnGo, termBtnDanger, termInput, termCard, termLabel, termStrip, Panel, Stat, AsciiBar, Dot, TermLoading, Badge, ROLE_TONE, isStaffRole } from './term';
 
 const SECTIONS = [
   { key: 'overview', label: 'Overview' },
@@ -21,7 +21,7 @@ const typeColors = {
   error: 'bg-red-500/10 text-red-300 border-red-500/30',
 };
 const typeDot = { info: 'bg-sky-400', warning: 'bg-amber-400', success: 'bg-emerald-400', error: 'bg-red-400' };
-const roleTone = { admin: 'red', moderator: 'blue' };
+const roleTone = ROLE_TONE;
 
 const formatUptime = (s) => {
   const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
@@ -262,7 +262,7 @@ export default function ModeratorPanel({ authUsername, userRole }) {
                       <div className="flex items-center gap-1.5 flex-wrap justify-end">
                         <a href={`/user/${u.username}`} className={termBtn}>Profile</a>
                         <button onClick={() => clearBio(u.username)} className={termBtn}>Clear bio</button>
-                        {u.role !== 'admin' && u.role !== 'moderator' && (
+                        {!isStaffRole(u.role) && (
                           <button onClick={() => setResetModal({ username: u.username })} className={termBtnDanger}>Reset password</button>
                         )}
                       </div>

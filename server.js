@@ -211,7 +211,7 @@ const heavyRateLimitMap = new Map();
 setInterval(() => { const now = Date.now(); for (const [k, v] of heavyRateLimitMap) if (now > v) heavyRateLimitMap.delete(k); }, 5 * 60 * 1000).unref();
 function heavyRateLimit(cooldownMs, label) {
   return (req, res, next) => {
-    if (req.role === 'admin' || req.role === 'moderator') return next();
+    if (isStaffRole(req.role)) return next();
     const key = `${req.user?.id}:${label}`;
     const now = Date.now();
     const resetAt = heavyRateLimitMap.get(key);
@@ -317,6 +317,49 @@ db.from('app_settings').select('value').eq('key', 'allowRegistration').single()
   .then(({ data }) => { if (data) _allowRegistrationCached = data.value !== 'false'; })
   .catch(() => {});
 
+// ── Site lockdown ───────────────────────────────────────────────────────────
+// An emergency switch for developers (Developer tools → Shutdown). While locked, the API refuses every request
+// that doesn't come from a developer account, only developers can sign in, and shared trade pages show a locked
+// notice. The state lives in the single-row table site_shutdown (id = 1) so it survives restarts; it's cached here
+// and re-read every 30 s, which also means it can be flipped straight from Supabase (tick/untick "shutdown" in the
+// table editor, or: update site_shutdown set shutdown = false where id = 1;).
+const LOCKDOWN_OFF = { locked: false, since: null, by: null, message: '' };
+let _lockdown = { ...LOCKDOWN_OFF };
+const lockdownFromRow = row => row?.shutdown
+  ? { locked: true, since: row.locked_at || null, by: row.locked_by || null, message: row.message || '' }
+  : { ...LOCKDOWN_OFF };
+async function loadLockdown() {
+  const { data, error } = await db.from('site_shutdown').select('shutdown, message, locked_at, locked_by').eq('id', 1).maybeSingle();
+  if (error) { log.error('site_shutdown read failed', { error: error.message }); return; } // keep the last known state
+  _lockdown = lockdownFromRow(data);
+}
+loadLockdown().catch(() => {});
+setInterval(() => { loadLockdown().catch(() => {}); }, 30 * 1000).unref();
+
+// Requests that stay open while locked: health, the status check (the frontend reads the lock from it),
+// login/refresh/logout (login itself refuses non-developers while locked), and the lockdown control itself
+const LOCKDOWN_OPEN_PATHS = new Set(['/api/health', '/api/auth/status', '/api/auth/login', '/api/auth/refresh', '/api/auth/logout', '/api/dev/lockdown']);
+async function roleFromRequest(req) {
+  const token = req.headers.authorization?.replace('Bearer ', '');
+  if (!token || !supabaseAnon) return null;
+  try {
+    const { data: { user } } = await supabaseAnon.auth.getUser(token);
+    if (!user) return null;
+    const { data: profile } = await db.from('profiles').select('role').eq('id', user.id).single();
+    return profile?.role || null;
+  } catch { return null; }
+}
+app.use(async (req, res, next) => {
+  if (!_lockdown.locked) return next();
+  const isApi = req.path.startsWith('/api');
+  const isTradePage = req.path.startsWith('/trade/');
+  if (!isApi && !isTradePage) return next(); // the frontend app itself loads and shows the lock screen
+  if (isApi && LOCKDOWN_OPEN_PATHS.has(req.path)) return next();
+  if (await roleFromRequest(req) === 'developer') return next();
+  if (isTradePage) return res.status(503).send(buildTradePageHtml({ error: 'Verumen is temporarily unavailable' }));
+  return res.status(503).json({ error: 'Verumen is temporarily unavailable. Please try again later.', locked: true, message: _lockdown.message || '' });
+});
+
 // ── Health check ───────────────────────────────────────────────────────────
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', uptime: Math.floor(process.uptime()), ts: new Date().toISOString() });
@@ -349,6 +392,10 @@ const ROOT_ADMIN_ID = process.env.ROOT_ADMIN_ID || null;
 const RECOVERY_ADMIN_ID = process.env.RECOVERY_ADMIN_ID || null;
 if (!ROOT_ADMIN_ID) log.warn('ROOT_ADMIN_ID not set — root-admin-only actions are disabled');
 const isRootAdmin = id => !!ROOT_ADMIN_ID && id === ROOT_ADMIN_ID;
+// Roles: user < moderator < admin < developer. A developer can do everything an admin can (plus the
+// frontend dev tools). The developer role is only ever set directly in the database, never through the API.
+const isAdminRole = role => role === 'admin' || role === 'developer';
+const isStaffRole = role => isAdminRole(role) || role === 'moderator';
 const isRecoveryAdmin = id => !!RECOVERY_ADMIN_ID && id === RECOVERY_ADMIN_ID;
 // Display name reserved for the root admin, so no other account can pose as it
 const RESERVED_USERNAME = 'admin';
@@ -376,7 +423,7 @@ async function requireUser(req, res, next) {
 
 async function requireModerator(req, res, next) {
   await requireUser(req, res, () => {
-    if (req.role !== 'admin' && req.role !== 'moderator') {
+    if (!isStaffRole(req.role)) {
       return res.status(403).json({ error: 'Moderator access required' });
     }
     next();
@@ -385,7 +432,7 @@ async function requireModerator(req, res, next) {
 
 async function requireAdmin(req, res, next) {
   await requireUser(req, res, () => {
-    if (req.role !== 'admin') {
+    if (!isAdminRole(req.role)) {
       return res.status(403).json({ error: 'Admin access required' });
     }
     next();
@@ -406,7 +453,7 @@ app.get('/api/auth/status', async (req, res) => {
   const reachedLimit = userLimit > 0 && userCount >= userLimit;
   // If the count query failed, assume users exist so the frontend stays on login
   const hasUsers = countErr ? true : userCount > 0;
-  res.json({ hasUsers, allowRegistration, userLimit, reachedLimit });
+  res.json({ hasUsers, allowRegistration, userLimit, reachedLimit, siteLocked: !!_lockdown.locked, lockMessage: _lockdown.locked ? (_lockdown.message || '') : '' });
 });
 
 app.post('/api/auth/register', authRateLimit, async (req, res) => {
@@ -485,6 +532,9 @@ app.post('/api/auth/login', authRateLimit, async (req, res) => {
   const { data: profile } = await db.from('profiles').select('username, role, email, email_verified').eq('id', data.user.id).single();
   if (profile.email && !profile.email_verified) {
     return res.status(403).json({ error: 'Please verify your email address before signing in. Check your inbox for the verification link.' });
+  }
+  if (_lockdown.locked && profile.role !== 'developer') {
+    return res.status(503).json({ error: 'Your account can’t sign in while Verumen is unavailable. Please try again later.', locked: true, message: _lockdown.message || '' });
   }
   res.cookie('refresh_token', data.session.refresh_token, REFRESH_COOKIE_OPTS);
   res.json({ success: true, username: profile.username, role: profile.role, token: data.session.access_token });
@@ -1323,7 +1373,7 @@ app.get('/api/users/:username/friends', publicRateLimit, async (req, res) => {
 // ── Admin DB browser ────────────────────────────────────────────────────────
 const DB_TABLES = [
   'profiles', 'cs_inventory', 'cs_sales', 'cs_price_cache', 'activity', 'friendships',
-  'moderation_log', 'app_settings', 'announcements',
+  'moderation_log', 'app_settings', 'announcements', 'site_shutdown',
 ];
 
 app.get('/api/admin/db/size', requireAdmin, async (req, res) => {
@@ -2198,7 +2248,7 @@ function credentialChangeBlocked(actorId, target, { passwordReset = false } = {}
       ? null
       : "You don't have permission to change the root admin account's credentials.";
   }
-  if (target.role === 'admin' || target.role === 'moderator') return "Staff accounts' credentials can't be changed by other staff.";
+  if (isStaffRole(target.role)) return "Staff accounts' credentials can't be changed by other staff.";
   return null;
 }
 
@@ -2213,7 +2263,7 @@ app.delete('/api/admin/users/:username', requireAdmin, async (req, res) => {
   if (isRootAdmin(profile.id)) return res.status(400).json({ error:'Cannot delete admin account.' });
   if (profile.id === req.user.id) return res.status(400).json({ error:'You cannot delete your own account.' });
   // Same rule as credential changes: staff can't remove each other — only the root admin can
-  if ((profile.role === 'admin' || profile.role === 'moderator') && !isRootAdmin(req.user.id))
+  if (isStaffRole(profile.role) && !isRootAdmin(req.user.id))
     return res.status(403).json({ error: 'Only the root admin can delete staff accounts.' });
   const { error: delError } = await supabase.auth.admin.deleteUser(profile.id);
   if (delError) return res.status(500).json({ error: 'Failed to delete user: ' + delError.message });
@@ -2328,6 +2378,7 @@ app.post('/api/admin/users/:username/set-role', requireAdmin, async (req, res) =
   const { data: target } = await db.from('profiles').select('id, role').eq('username', req.params.username).single();
   if (!target) return res.status(404).json({ error: 'User not found.' });
   if (isRootAdmin(target.id)) return res.status(400).json({ error: 'Cannot change the root admin role.' });
+  if (target.role === 'developer') return res.status(403).json({ error: 'The developer role can only be changed in the database.' });
   if (target.role === 'admin') return res.status(403).json({ error: 'Only the root admin account can manage admin roles.' });
   await db.from('profiles').update({ role }).eq('username', req.params.username);
   await appendModLog(req.username, `set-role:${role}`, req.params.username);
@@ -2339,8 +2390,9 @@ app.post('/api/admin/users/:username/set-role-admin', requireAdmin, async (req, 
   if (!isRootAdmin(req.user.id)) return res.status(403).json({ error: 'Only the root admin account can manage admin roles.' });
   const { role } = req.body;
   if (!['user','moderator','admin'].includes(role)) return res.status(400).json({ error: 'Invalid role.' });
-  const { data: target } = await db.from('profiles').select('id').eq('username', req.params.username).single();
+  const { data: target } = await db.from('profiles').select('id, role').eq('username', req.params.username).single();
   if (!target) return res.status(404).json({ error: 'User not found.' });
+  if (target.role === 'developer') return res.status(403).json({ error: 'The developer role can only be changed in the database.' });
   // Protect the root admin account from being demoted
   if (isRootAdmin(target.id)) return res.status(400).json({ error: 'Cannot change the root admin role.' });
   await db.from('profiles').update({ role }).eq('id', target.id);
@@ -2594,9 +2646,11 @@ app.get('/api/admin/settings', requireAdmin, async (req, res) => {
   res.json(settings);
 });
 
+const ADMIN_SETTING_KEYS = ['allowRegistration', 'userLimit'];
 app.post('/api/admin/settings', requireAdmin, async (req, res) => {
   const { key, value } = req.body;
   if (!key) return res.status(400).json({ error: 'key required' });
+  if (!ADMIN_SETTING_KEYS.includes(key)) return res.status(400).json({ error: 'Unknown setting.' });
   const { data: existing, error: selError } = await db.from('app_settings').select('key').eq('key', key).single();
   if (selError && selError.code !== 'PGRST116') {
     return res.status(500).json({ error: 'Settings table not found. Run: CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);' });
@@ -2611,6 +2665,37 @@ app.post('/api/admin/settings', requireAdmin, async (req, res) => {
   if (key === 'allowRegistration') _allowRegistrationCached = String(value) !== 'false';
   await appendModLog(req.username, 'update-setting', '-', `${key} = ${String(value)}`);
   res.json({ success: true });
+});
+
+// ── Developer routes ───────────────────────────────────────────────────────────
+async function requireDeveloper(req, res, next) {
+  await requireUser(req, res, () => {
+    if (req.role !== 'developer') return res.status(403).json({ error: 'Developer access required' });
+    next();
+  });
+}
+
+app.get('/api/dev/lockdown', requireDeveloper, (req, res) => {
+  res.json(_lockdown);
+});
+
+// Lock or unlock the site. Always needs the developer's password again, so a hijacked session alone can't do it.
+app.post('/api/dev/lockdown', requireDeveloper, async (req, res) => {
+  const { locked, password, message } = req.body || {};
+  if (typeof locked !== 'boolean') return res.status(400).json({ error: 'locked must be true or false.' });
+  if (!password) return res.status(400).json({ error: 'Password required.' });
+  const { error: pwErr } = await supabase.auth.signInWithPassword({ email: `${req.username.toLowerCase()}@statera.local`, password });
+  if (pwErr) return res.status(401).json({ error: 'Incorrect password.' });
+  const row = locked
+    ? { id: 1, shutdown: true, message: String(message || '').trim().slice(0, 300), locked_at: new Date().toISOString(), locked_by: req.username, updated_at: new Date().toISOString() }
+    : { id: 1, shutdown: false, message: '', locked_at: null, locked_by: null, updated_at: new Date().toISOString() };
+  const { error } = await db.from('site_shutdown').upsert(row, { onConflict: 'id' });
+  if (error) return res.status(500).json({ error: `Could not save the lock: ${error.message}` });
+  const next = lockdownFromRow(row);
+  _lockdown = next;
+  log.warn(locked ? 'site locked' : 'site unlocked', { by: req.username });
+  await appendModLog(req.username, locked ? 'site-lock' : 'site-unlock', '-', next.message || '');
+  res.json(_lockdown);
 });
 
 // ── Catch-all ────────────────────────────────────────────────────────────────

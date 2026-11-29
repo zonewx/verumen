@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { getToken } from './tokenStore';
 import { TOPBAR_H, contentColumn, focusRing } from './ui';
-import { BrandMark, Badge } from './term';
+import { BrandMark, Badge, AsciiLoader, ROLE_TONE, isAdminRole } from './term';
 
 const authHeader = () => (getToken() ? { Authorization: `Bearer ${getToken()}` } : {});
 
@@ -10,26 +10,21 @@ const svg = (children, size = 15) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
 );
 const Icons = {
-  grid: svg(<><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></>),
-  box: svg(<><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/><path d="m7.5 4.27 9 5.15"/></>),
   swap: svg(<><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></>),
-  db: svg(<><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></>),
   users: svg(<><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></>),
-  bell: svg(<><path d="M22 17H2a3 3 0 0 0 3-3V9a7 7 0 0 1 14 0v5a3 3 0 0 0 3 3z"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></>),
   pulse: svg(<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>),
-  list: svg(<><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/></>),
   user: svg(<><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></>),
   pencil: svg(<path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>),
   logout: svg(<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/>),
   cog: svg(<><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></>, 18),
   friends: svg(<><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></>, 18),
   search: svg(<><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></>, 14),
-  chevron: svg(<path d="m6 9 6 6 6-6"/>, 14),
   menu: svg(<><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></>, 20),
 };
 
 
-// Top-level nav entries. A `menu` makes it a dropdown; `match` decides when it's the active section.
+// Top-level nav entries (plain links: Skins and the panels have their own section lists); `match` decides
+// when it's the active section.
 function navFor(role) {
   const items = [
     { id: 'feed', label: 'Feed', path: '/feed', match: p => p === '/feed' },
@@ -37,7 +32,7 @@ function navFor(role) {
     { id: 'skins', label: 'Skins', path: '/skins/overview', match: p => p.startsWith('/skins') },
   ];
   // The admin panel has its own section list, so its nav entry is a plain link
-  if (role === 'admin') items.push({ id: 'admin', label: 'Admin Panel', path: '/adminpanel', match: p => p.startsWith('/adminpanel') });
+  if (isAdminRole(role)) items.push({ id: 'admin', label: 'Admin Panel', path: '/adminpanel', match: p => p.startsWith('/adminpanel') || p.startsWith('/developer') });
   if (role === 'moderator') items.push({ id: 'moderator', label: 'Moderator Panel', path: '/moderatorpanel', match: p => p.startsWith('/moderatorpanel') });
   return items;
 }
@@ -61,7 +56,7 @@ function MenuItem({ item, active, onSelect }) {
 export default function GlobalBar({ authUsername, onLogout, userRole, searchInputRef }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const [open, setOpen] = useState(null); // which menu is open: a nav id, 'avatar' or 'mobile'
+  const [open, setOpen] = useState(null); // which menu is open: 'avatar' or 'mobile'
   const [search, setSearch] = useState('');
   const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
@@ -116,7 +111,7 @@ export default function GlobalBar({ authUsername, onLogout, userRole, searchInpu
   }
   const selectUser = username => { setSearch(''); setResults([]); navigate(`/user/${username}`); };
 
-  const roleTone = { admin: 'red', moderator: 'blue' };
+  const roleTone = ROLE_TONE;
   const avatar = (size) => (
     <span className={`${size} rounded-full bg-zinc-800 border border-zinc-700 overflow-hidden flex items-center justify-center font-mono text-xs text-zinc-200 shrink-0`}>
       {profile?.avatarBase64 ? <img src={profile.avatarBase64} alt="" className="w-full h-full object-cover" /> : authUsername?.[0]?.toUpperCase()}
@@ -138,27 +133,10 @@ export default function GlobalBar({ authUsername, onLogout, userRole, searchInpu
         <nav className="hidden lg:flex items-stretch h-full" aria-label="Main">
           {nav.map(item => {
             const active = item.match(pathname);
-            if (!item.menu) {
-              return (
-                <button key={item.id} onClick={() => go(item.path)} className={navText(active)} aria-current={active ? 'page' : undefined}>
-                  {item.label}{active && <ActiveMark />}
-                </button>
-              );
-            }
-            const isOpen = open === item.id;
             return (
-              <div key={item.id} className="relative h-full flex items-stretch">
-                <button onClick={() => toggle(item.id)} className={navText(active || isOpen)} aria-haspopup="menu" aria-expanded={isOpen}>
-                  {item.label}
-                  <span className={`text-zinc-500 transition-transform ${isOpen ? 'rotate-180' : ''}`}>{Icons.chevron}</span>
-                  {active && <ActiveMark />}
-                </button>
-                {isOpen && (
-                  <div role="menu" className={`${panel} left-0 top-full w-max`}>
-                    {item.menu.map(m => <MenuItem key={m.path} item={m} active={pathname === m.path} onSelect={go} />)}
-                  </div>
-                )}
-              </div>
+              <button key={item.id} onClick={() => go(item.path)} className={navText(active)} aria-current={active ? 'page' : undefined}>
+                {item.label}{active && <ActiveMark />}
+              </button>
             );
           })}
         </nav>
@@ -172,7 +150,7 @@ export default function GlobalBar({ authUsername, onLogout, userRole, searchInpu
                 onKeyDown={e => { if (e.key === 'Escape') { clearTimeout(timerRef.current); setSearch(''); setResults([]); setSearching(false); inputRef.current?.blur(); } }}
                 className="bg-transparent outline-none flex-1 min-w-0 font-mono text-xs text-white placeholder-zinc-600" />
               {searching
-                ? <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                ? <span className="shrink-0"><AsciiLoader cells={3} className="text-emerald-400 text-[11px]" /></span>
                 : !search && <kbd className="shrink-0 font-mono text-[10px] px-1.5 py-0.5 rounded border bg-zinc-950 border-zinc-800 text-zinc-500 leading-none select-none">Space</kbd>}
             </div>
             {results.length > 0 && (
@@ -239,12 +217,7 @@ export default function GlobalBar({ authUsername, onLogout, userRole, searchInpu
       {/* Mobile nav panel */}
       {open === 'mobile' && (
         <nav aria-label="Main" className="lg:hidden absolute inset-x-0 top-full border-b border-zinc-800/90 bg-zinc-950/95 backdrop-blur-md shadow-2xl shadow-black/60 py-2 max-h-[calc(100vh-64px)] overflow-y-auto">
-          {nav.map(item => item.menu ? (
-            <div key={item.id} className="py-1">
-              <p className="px-3.5 pt-2 pb-1 font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-500">{item.label}</p>
-              {item.menu.map(m => <MenuItem key={m.path} item={m} active={pathname === m.path} onSelect={go} />)}
-            </div>
-          ) : (
+          {nav.map(item => (
             <MenuItem key={item.id} item={{ ...item, icon: item.id === 'feed' ? Icons.users : item.id === 'skins' ? Icons.swap : Icons.pulse }} active={item.match(pathname)} onSelect={go} />
           ))}
         </nav>

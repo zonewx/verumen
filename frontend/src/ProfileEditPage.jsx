@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import apiCache from './apiCache';
 import { getToken } from './tokenStore';
 import { flash } from './flash';
-import { termBtn, termBtnGo, termInput, termLabel, termCard, Panel, Badge, Dot, TermLoading } from './term';
+import { termBtn, termBtnGo, termInput, termLabel, termCard, Panel, Badge, Dot, TermLoading, AsciiLoader } from './term';
 import { IconImage } from './icons';
 
 const COUNTRIES = [
@@ -63,7 +63,7 @@ function AvatarPicker({ src, username, busy, onPick }) {
         <IconImage size={18} />
         Change
       </span>
-      {busy && <span className="absolute inset-0 rounded-full bg-black/60 flex items-center justify-center"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /></span>}
+      {busy && <span className="absolute inset-0 rounded-full bg-black/60 flex items-center justify-center"><AsciiLoader cells={5} /></span>}
       <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="sr-only" onChange={e => { onPick(e.target.files[0]); e.target.value = ''; }} />
     </label>
   );

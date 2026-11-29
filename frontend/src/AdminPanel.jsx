@@ -5,7 +5,9 @@ import apiCache from './apiCache';
 import { flash } from './flash';
 import { IconX, IconRefresh, IconSearch } from './icons';
 import ModLog from './ModLog';
-import { Panel, Stat, AsciiBar, TermLoading, Badge, Dot, termBtn, termBtnGo, termBtnDanger, termInput, termCard, termLabel, termStrip, noSpinner } from './term';
+import AuthBackdrop from './AuthBackdrop';
+import { AuthCard, EmailVerifyView } from './AuthScreens';
+import { Panel, Stat, AsciiBar, TermLoading, Badge, Dot, termBtn, termBtnGo, termBtnDanger, termInput, termCard, termLabel, termStrip, noSpinner, ROLE_TONE, isStaffRole } from './term';
 
 
 const TAB_MAP = {
@@ -22,9 +24,11 @@ const SECTIONS = [
   { key: 'users', label: 'User Management', path: '/adminpanel/users' },
   { key: 'announcements', label: 'Announcements', path: '/adminpanel/announcements' },
   { key: 'log', label: 'Log', path: '/adminpanel/log' },
+  // Separate page (/developer). Shown to every admin, but only developers can open it.
+  { key: 'dev', label: 'Developer tools', path: '/developer/overview', developerOnly: true },
 ];
 
-export default function AdminPanel({ authUsername }) {
+export default function AdminPanel({ authUsername, userRole }) {
   const { pathname } = useLocation();
   const tab = TAB_MAP[pathname.replace(/^\/adminpanel\/?/, '')] ?? 'overview';
   const [stats, setStats] = useState(() => apiCache.get('/api/admin/stats'));
@@ -111,6 +115,14 @@ export default function AdminPanel({ authUsername }) {
 
   // Database table "fullscreen" popout: closes with Esc, and whenever the table or tab changes
   const [tableFull, setTableFull] = useState(false);
+  // Full-screen preview of the email verification screen: null | 'loading' | 'success' | 'error'
+  const [screenPreview, setScreenPreview] = useState(null);
+  useEffect(() => {
+    if (!screenPreview) return;
+    const onKey = e => { if (e.key === 'Escape') setScreenPreview(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [screenPreview]);
   useEffect(() => { setTableFull(false); }, [selectedTable, tab]);
   const [tableSearch, setTableSearch] = useState('');
   useEffect(() => {
@@ -393,6 +405,31 @@ export default function AdminPanel({ authUsername }) {
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto">
+      {/* Verification screen preview: the real component on the login backdrop, in a fixed state */}
+      {screenPreview && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-zinc-950 text-white overflow-hidden">
+          <AuthBackdrop />
+          <div className="absolute top-0 inset-x-0 z-10 flex items-center justify-between gap-3 px-4 h-10 border-b border-zinc-800/90 bg-zinc-950/85 backdrop-blur-md font-mono text-[10px] uppercase tracking-[0.2em] select-none">
+            <span className="flex items-center gap-2 text-zinc-300"><Dot className="bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.8)]" />Preview · email verification · {screenPreview}</span>
+            <span className="flex items-center gap-1.5 normal-case tracking-normal">
+              {['loading', 'success', 'error'].map(st => (
+                <button key={st} onClick={() => setScreenPreview(st)}
+                  className={`px-2 py-0.5 rounded font-mono text-[11px] transition ${screenPreview === st ? 'bg-emerald-500/10 text-emerald-200 shadow-[inset_0_0_0_1px_rgba(16,185,129,0.3)]' : 'text-zinc-500 hover:text-zinc-200'}`}>
+                  {st[0].toUpperCase() + st.slice(1)}
+                </button>
+              ))}
+              <button onClick={() => setScreenPreview(null)} className="ml-2 text-zinc-500 hover:text-white transition" aria-label="Close preview (Esc)"><IconX size={14} /></button>
+            </span>
+          </div>
+          <div className="relative w-full max-w-[264px] sm:max-w-[296px] mx-4 flex flex-col items-center">
+            <AuthCard center>
+              {/* key: remount when switching state so each one starts fresh */}
+              <EmailVerifyView key={screenPreview} preview={screenPreview} onDone={() => setScreenPreview(null)} />
+            </AuthCard>
+          </div>
+        </div>
+      )}
+
       {/* Delete user modal */}
       {deleteModal && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 backdrop-blur-sm" onClick={() => setDeleteModal(null)}>
@@ -416,9 +453,7 @@ export default function AdminPanel({ authUsername }) {
 
 
         {loading && tab === 'overview' ? (
-          <div className="flex flex-col items-center justify-center py-20 gap-2 font-mono text-xs text-zinc-500">
-            <p className="flex items-center gap-2"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />loading admin data…</p>
-          </div>
+          <TermLoading label="loading admin data…" className="py-20" />
         ) : !stats && tab === 'overview' ? (
           <div className="flex flex-col items-center justify-center py-20 gap-3 font-mono text-xs text-zinc-500">
             <p>failed to load stats</p>
@@ -534,6 +569,11 @@ export default function AdminPanel({ authUsername }) {
                     ))}
                     {emailTemplates.length === 0 && <p className="font-mono text-[11px] text-zinc-500">loading…</p>}
                   </div>
+                  {/* Screens users land on from those emails */}
+                  <p className={`${termLabel} mt-5`}>Screens</p>
+                  <div className="flex gap-2 flex-wrap">
+                    <button className={termBtn} onClick={() => setScreenPreview('success')}>Email verification (link opened)</button>
+                  </div>
                 </Panel>
               </div>
             )}
@@ -541,6 +581,10 @@ export default function AdminPanel({ authUsername }) {
             {/* USERS */}
             {tab === 'users' && stats && (
               <div className="flex flex-col gap-3 max-w-2xl mx-auto">
+                <div className="flex items-start gap-2.5 px-3 py-2.5 rounded-lg border border-sky-500/30 bg-sky-500/10 text-sky-300">
+                  <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-sky-400 shrink-0" />
+                  <p className="text-xs leading-relaxed">The <Badge tone="violet">developer</Badge> role can only be set in the database (the <span className="font-mono">role</span> column of <span className="font-mono">profiles</span>). Developers have every admin permission, plus Developer tools.</p>
+                </div>
                 <div className="flex items-center gap-3">
                   <input value={userSearch} onChange={e => setUserSearch(e.target.value)} placeholder="Search users…" className={`${termInput} flex-1`} />
                   <p className="font-mono text-[11px] shrink-0 text-zinc-500">{stats.users.length} users</p>
@@ -550,12 +594,12 @@ export default function AdminPanel({ authUsername }) {
                   .filter(u => !userSearch || u.username.toLowerCase().includes(userSearch.toLowerCase()))
                   .sort((a, b) => a.username.localeCompare(b.username))
                   .map(u => {
-                  const roleTone = { admin: 'red', moderator: 'blue' };
+                  const roleTone = ROLE_TONE;
                   const isExpanded = expandedUsers.has(u.username);
                   // Mirrors the server rule: staff can't change each other's credentials; only the
                   // recovery account may reset the root admin's password (email stays locked).
                   const targetIsRoot = !!u.isRoot;
-                  const targetIsStaff = u.role === 'admin' || u.role === 'moderator';
+                  const targetIsStaff = isStaffRole(u.role);
                   const canResetPassword = targetIsRoot ? !!stats.viewer?.isRecovery : !targetIsStaff;
                   const canEditEmail = !targetIsRoot && !targetIsStaff;
                   const protectedTag = <span className="font-mono text-[11px] text-zinc-600 shrink-0 px-1">no permission</span>;
@@ -668,7 +712,7 @@ export default function AdminPanel({ authUsername }) {
                           const isRootAdmin = !!u.isRoot;
                           const isSelf = u.username === authUsername;
                           const viewerIsRoot = !!stats.viewer?.isRoot;
-                          const isStaff = role === 'admin' || role === 'moderator';
+                          const isStaff = isStaffRole(role);
                           
                           return (
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -676,12 +720,13 @@ export default function AdminPanel({ authUsername }) {
                                 <label className={fieldLabel}>Role</label>
                                 <div className="flex gap-2 flex-wrap items-center">
                                   <Badge tone={roleTone[role] || 'zinc'}>{role}</Badge>
-                                  {!isRootAdmin && role !== 'admin' && (
+                                  {role === 'developer' && <span className="font-mono text-[11px] text-zinc-600">set in database</span>}
+                                  {!isRootAdmin && role !== 'admin' && role !== 'developer' && (
                                     role !== 'moderator'
                                       ? <button onClick={() => setRole(u.username, 'moderator')} className={termBtn}>Promote to Mod</button>
                                       : <button onClick={() => setRole(u.username, 'user')} className={termBtn}>Demote to User</button>
                                   )}
-                                  {viewerIsRoot && !isRootAdmin && !isSelf && (
+                                  {viewerIsRoot && !isRootAdmin && !isSelf && role !== 'developer' && (
                                     role !== 'admin'
                                       ? <button onClick={() => setAdminRole(u.username, 'admin')} className={termBtnDanger}>Promote to Admin</button>
                                       : <button onClick={() => setAdminRole(u.username, 'user')} className={termBtn}>Revoke Admin</button>
@@ -944,11 +989,22 @@ export default function AdminPanel({ authUsername }) {
                 : sec.key === 'announcements' ? announcements.length
                 : sec.key === 'database' ? (dbSize ? dbSize.dbSizePretty : null)
                 : null;
+              if (sec.developerOnly && userRole !== 'developer') {
+                return (
+                  <span key={sec.key} title="Developer role required" aria-disabled="true"
+                    className="flex items-center justify-between px-4 py-2 font-mono text-xs text-zinc-600 cursor-not-allowed select-none">
+                    <span>{sec.label}</span>
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-label="Locked"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                  </span>
+                );
+              }
               return (
                 <Link key={sec.key} to={sec.path} aria-current={active ? 'page' : undefined}
                   className={`flex items-center justify-between px-4 py-2 font-mono text-xs transition ${active ? 'bg-emerald-500/10 text-emerald-200 shadow-[inset_2px_0_0_rgba(16,185,129,0.8)]' : 'text-zinc-300 hover:bg-zinc-900/60 hover:text-white'}`}>
                   <span>{sec.label}</span>
-                  {meta != null && <span className={`text-[11px] tabular-nums ${active ? 'text-emerald-200/70' : 'text-zinc-600'}`}>{meta}</span>}
+                  {sec.developerOnly
+                    ? <span className="text-[11px] text-zinc-600">↗</span>
+                    : meta != null && <span className={`text-[11px] tabular-nums ${active ? 'text-emerald-200/70' : 'text-zinc-600'}`}>{meta}</span>}
                 </Link>
               );
             })}

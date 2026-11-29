@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import apiCache from './apiCache';
 import { getToken } from './tokenStore';
-import { termBtn, termBtnGo, termBtnDanger, termInput, termCard, Dot, TermLoading, Badge, Panel } from './term';
+import { termBtn, termBtnGo, termBtnDanger, termInput, termCard, Dot, TermLoading, Badge, Panel, ROLE_TONE } from './term';
 
 // Terminal design helpers for this page
 const monoMeta = 'font-mono text-[11px] text-zinc-500';
@@ -10,11 +10,6 @@ const menuPanel = 'rounded-lg border border-zinc-800 bg-zinc-950 shadow-2xl shad
 const menuItem = 'w-full flex items-center gap-2 px-3 py-1.5 font-mono text-[11px] text-left whitespace-nowrap transition';
 import { flash } from './flash';
 import { useIsOnline, isRealtimeLive } from './presence';
-
-const ROLE_BADGE = {
-  admin: { label: 'Admin', cls: 'bg-red-900/40 text-red-400 border border-red-800' },
-  moderator: { label: 'Moderator', cls: 'bg-blue-900/40 text-blue-400 border border-blue-800' },
-};
 
 const withVanilla = n => (n && n.includes('★') && !n.includes('|')) ? `${n} | Vanilla` : (n || '');
 
@@ -320,11 +315,11 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
             <span className="flex items-center gap-2 text-zinc-300"><Dot />Profile</span>
             <span className="normal-case tracking-normal text-[11px] text-zinc-500">Member since {formatDate(profile.createdAt)}</span>
           </header>
-          <div className="flex items-start gap-8 p-6">
+          <div className="flex flex-col sm:flex-row sm:items-start gap-5 sm:gap-8 p-5 sm:p-6">
             {/* Avatar */}
             <div className="shrink-0">
               {/* Online ring for logged-in viewers: live presence, else the heartbeat flag from the cached friends list */}
-              <AvatarDisplay src={profile.avatarBase64} username={targetUser} size="w-40 h-40" textSize="text-6xl" thick
+              <AvatarDisplay src={profile.avatarBase64} username={targetUser} size="w-28 h-28 sm:w-40 sm:h-40" textSize="text-5xl sm:text-6xl" thick
                 online={authUsername ? isOnline({
                   username: targetUser,
                   isOnline: isOwnProfile || !!apiCache.get('/api/friends')?.friends?.find(f => f.username?.toLowerCase() === targetUser?.toLowerCase())?.isOnline,
@@ -336,7 +331,7 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
               <div className="flex items-center gap-3 mb-2">
                 <img src={`https://flagcdn.com/${profile.country || 'se'}.svg`} alt={profile.country || 'se'} className="w-7 h-5 rounded-sm" />
                 <h2 className="text-3xl font-semibold tracking-tight">{targetUser}</h2>
-                {(profile.role === 'admin' || profile.role === 'moderator') && <Badge tone={profile.role === 'admin' ? 'red' : 'blue'}>{profile.role}</Badge>}
+                {ROLE_TONE[profile.role] && <Badge tone={ROLE_TONE[profile.role]}>{profile.role}</Badge>}
               </div>
 
               {profile.bio
@@ -346,7 +341,7 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
               </div>
 
             {/* Right Side: Level Badge + action buttons */}
-            <div className="flex flex-col items-end justify-between self-stretch shrink-0">
+            <div className="flex flex-col items-start sm:items-end justify-between sm:self-stretch shrink-0">
               {SHOW_STEAM_LEVEL && profile.steamLevel > 0 && (() => {
                 const colors = getSteamLevelColors(profile.steamLevel);
                 return (
@@ -365,7 +360,7 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
                 );
               })()}
               {(profile.steamVerified || isOwnProfile || relation) && (
-                <div className="flex items-center gap-2 mt-auto">
+                <div className="flex flex-wrap items-center gap-2 mt-auto">
                   {profile.steamVerified && (
                     <a
                       href={`https://steamcommunity.com/profiles/${profile.steamId}`}
@@ -421,7 +416,7 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
         </div>
 
         {/* Two-column layout: tab content (left) + friends sidebar (right) */}
-        <div className="flex gap-4 items-start">
+        <div className="flex flex-col lg:flex-row gap-4 items-stretch lg:items-start">
 
           {/* Left: Tab Content only */}
           <div className="flex-1 min-w-0">
@@ -545,7 +540,7 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
           </div>{/* end left column */}
 
           {/* Right: Friends sidebar */}
-          <div className="w-72 shrink-0 flex flex-col gap-4">
+          <div className="w-full lg:w-72 shrink-0 flex flex-col gap-4">
 
             {/* Friends Card */}
             <Panel title="Friends" right={friends.length > 0 ? String(friends.length) : null} flush>

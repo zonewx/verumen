@@ -6,7 +6,7 @@ import { useIsOnline, isRealtimeLive } from './presence';
 import { getToken } from './tokenStore';
 import { contentColumn } from './ui';
 import { flash } from './flash';
-import { termBtn, termBtnGo, termBtnDanger, termInput, termCard, Dot, TermLoading } from './term';
+import { termBtn, termBtnGo, termBtnDanger, termInput, termCard, Dot, TermLoading, AsciiLoader } from './term';
 
 // Terminal design: posts are dark translucent cards with mono meta text
 const postCard = `${termCard} p-4 transition-colors hover:border-zinc-700`;
@@ -104,11 +104,6 @@ function SteamScreenshotPreview({ url, imgUrl }) {
     </a>
   );
 }
-
-const ROLE_BADGE = {
-  admin: { label: 'Admin', cls: 'bg-red-900/40 text-red-400 border border-red-800' },
-  moderator: { label: 'Mod', cls: 'bg-blue-900/40 text-blue-400 border border-blue-800' },
-};
 
 // `online` (optional): true/false draws a presence ring — green when online, grey otherwise
 function Avatar({ src, username, size = 'w-8 h-8', text = 'text-xs', online }) {
@@ -613,7 +608,7 @@ export default function SocialFeed({ authUsername, onViewProfile }) {
                   className={`${termBtn} px-3 py-1.5`}
                 >
                   {refreshing
-                    ? <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    ? <AsciiLoader cells={3} />
                     : <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21h5v-5"/></svg>
                   }
                   Refresh

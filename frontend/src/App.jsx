@@ -1,13 +1,15 @@
 ﻿import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
-import { Routes, Route, Navigate, useNavigate, useLocation, useParams } from 'react-router-dom';
+import { Routes, Route, Navigate, Link, useNavigate, useLocation, useParams } from 'react-router-dom';
 import GlobalBar from './GlobalBar';
-import { BrandMark } from './term';
+import { BrandMark, AsciiLoader } from './term';
 import { TOPBAR_H, contentColumn } from './ui';
 import apiCache from './apiCache';
 import { getToken, setToken, clearToken } from './tokenStore';
 import { flash } from './flash';
 import { startPresence, stopPresence } from './presence';
 import AuthBackdrop, { AppBackdrop } from './AuthBackdrop';
+import { AuthCard, EmailVerifyView } from './AuthScreens';
+import { useSiteLock } from './siteLock';
 
 const CSSkins = lazy(() => import('./CSSkins'));
 const ProfilePageView = lazy(() => import('./ProfilePageView'));
@@ -16,8 +18,8 @@ const AdminPanel = lazy(() => import('./AdminPanel'));
 const ModeratorPanel = lazy(() => import('./ModeratorPanel'));
 const SocialFeed = lazy(() => import('./SocialFeed'));
 const FriendsPage = lazy(() => import('./FriendsPage'));
+const DevTools = lazy(() => import('./DevTools'));
 const SettingsPage = lazy(() => import('./SettingsPage'));
-const TradeSharePage = lazy(() => import('./TradeSharePage'));
 
 function ProfileRoute({ authUsername, authToken, shellProps }) {
   const { username } = useParams();
@@ -27,16 +29,37 @@ function ProfileRoute({ authUsername, authToken, shellProps }) {
 
 // Card shared by the logged-out screens: a translucent panel with a monospace header strip that echoes the ASCII backdrop.
 // It's defined at module scope so the inputs inside it keep focus while the user types.
-function AuthCard({ center = false, children }) {
+// Shown above the sign-in card while the site is locked: a calm status notice (amber, not an error)
+function LockNotice({ message }) {
   return (
-    <div data-ascii-quiet className="relative w-full rounded-xl border border-zinc-800/90 bg-zinc-950/70 backdrop-blur-md shadow-2xl shadow-black/60 overflow-hidden">
-      <div className="flex items-center px-4 h-9 border-b border-zinc-800/90 font-mono text-[10px] uppercase tracking-[0.2em] select-none">
-        <span className="flex items-center gap-2 text-zinc-300">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.8)]" />
-          Verumen
-        </span>
+    <div role="status" className="w-full mb-3 rounded-lg border border-amber-500/30 bg-zinc-950/80 backdrop-blur-md overflow-hidden">
+      <p className="flex items-center gap-2 px-3 h-8 border-b border-amber-500/20 font-mono text-[10px] uppercase tracking-[0.2em] text-amber-300">
+        <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.8)]" />Service unavailable
+      </p>
+      <div className="px-3 py-2.5">
+        <p className="text-xs leading-relaxed text-zinc-200 break-words">{message || 'Verumen is temporarily unavailable while we carry out maintenance.'}</p>
+        <p className="text-[11px] leading-relaxed mt-1 text-zinc-500">Sign-in is limited to authorized accounts until service is restored.</p>
       </div>
-      <div className={`px-5 py-7 sm:py-5 ${center ? 'text-center' : ''}`}>{children}</div>
+    </div>
+  );
+}
+
+// Full-screen notice for signed-in accounts (other than developers) while the site is locked
+function LockScreen({ message, onSignOut }) {
+  return (
+    <div className="relative flex h-screen items-center justify-center bg-zinc-950 text-white overflow-hidden">
+      <AuthBackdrop />
+      <div className="relative w-full max-w-sm mx-4">
+        <AuthCard center>
+          <div className="w-11 h-11 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-400 flex items-center justify-center mx-auto mb-4">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </div>
+          <h1 className="text-base font-semibold tracking-tight mb-1.5">Service temporarily unavailable</h1>
+          <p className="text-sm text-zinc-300 mb-1.5 break-words">{message || 'Verumen is temporarily unavailable while we carry out maintenance.'}</p>
+          <p className="text-xs text-zinc-500 mb-5">We’ll be back shortly. Thank you for your patience.</p>
+          <button onClick={onSignOut} className="w-full rounded-lg border border-zinc-800 bg-zinc-900/70 py-2.5 text-sm font-semibold text-zinc-300 hover:border-zinc-600 hover:text-white transition">Sign out</button>
+        </AuthCard>
+      </div>
     </div>
   );
 }
@@ -48,37 +71,6 @@ function PageShell({ title, children }) {
       {title && <div className={`px-8 py-3 border-b shrink-0 border-zinc-700 bg-zinc-900`}><h1 className="text-base font-bold">{title}</h1></div>}
       {children}
     </div>
-  );
-}
-
-function EmailVerifyView({ token, onDone }) {
-  const [status, setStatus] = useState('loading');
-  const [error, setError] = useState('');
-  useEffect(() => {
-    fetch('/api/auth/verify-email', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) })
-      .then(r => r.json()).then(d => { if (d.success) setStatus('success'); else { setStatus('error'); setError(d.error); } })
-      .catch(() => { setStatus('error'); setError('Connection error.'); });
-  }, []);
-  if (status === 'loading') return <div className="flex justify-center py-4"><div className="w-6 h-6 border-2 border-zinc-400 border-t-transparent rounded-full animate-spin"/></div>;
-  if (status === 'success') return (
-    <>
-      <div className="w-12 h-12 rounded-full bg-emerald-500/15 flex items-center justify-center mx-auto mb-4">
-        <svg className="w-6 h-6 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7"/></svg>
-      </div>
-      <p className="text-base font-semibold text-white mb-1">Email verified!</p>
-      <p className="text-sm text-zinc-400 mb-6">Your email address has been confirmed.</p>
-      <button onClick={onDone} className="w-full bg-zinc-600 hover:bg-zinc-500 text-white font-semibold py-3 rounded-xl transition text-sm">Sign In</button>
-    </>
-  );
-  return (
-    <>
-      <div className="w-12 h-12 rounded-full bg-red-500/15 flex items-center justify-center mx-auto mb-4">
-        <svg className="w-6 h-6 text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
-      </div>
-      <p className="text-base font-semibold text-white mb-1">Verification failed</p>
-      <p className="text-sm text-zinc-400 mb-6">{error}</p>
-      <button onClick={onDone} className="w-full bg-zinc-700 hover:bg-zinc-600 text-white font-semibold py-3 rounded-xl transition text-sm">Back to Sign In</button>
-    </>
   );
 }
 
@@ -105,6 +97,7 @@ export default function App() {
   // ── Auth ───────────────────────────────────────────────────────────────────
   // Start in 'loading' when a stored username exists so we can verify the
   // session via the HttpOnly refresh cookie before showing the app.
+  const siteLock = useSiteLock();
   const [authStatus, setAuthStatus] = useState(() =>
     localStorage.getItem('auth_user') ? 'loading' : 'logged-out'
   );
@@ -116,6 +109,13 @@ export default function App() {
     if (params.get('email_token')) return 'verify-email';
     return 'login';
   });
+  // While the site is locked, signing in is the only thing possible: no sign-up, password reset or
+  // email verification screens (the server refuses those requests anyway)
+  useEffect(() => {
+    if (!siteLock.locked) return;
+    if (authMode !== 'login') setAuthMode('login');
+    if (authStatus === 'no-user') setAuthStatus('logged-out');
+  }, [siteLock.locked, authMode, authStatus]);
   const [resetToken] = useState(() => new URLSearchParams(window.location.search).get('reset_token') || '');
   const [emailVerifyToken] = useState(() => new URLSearchParams(window.location.search).get('email_token') || '');
   // The verify screen only renders when logged out. If the link is opened while already
@@ -230,10 +230,14 @@ export default function App() {
   // ── Bootstrap: single round-trip auth + data fetch ───────────────────────
   useEffect(() => {
     fetch('/api/init', { credentials: 'include' }).then(r => r.json()).then(d => {
+      // Site locked (the server refuses /api/init for everyone but developers): go to sign-in. Without this the
+      // refusal, which has no hasUsers field, was read as "no users yet" and opened the first-account sign-up.
+      if (d.locked) { setAuthMode('login'); setAuthStatus('logged-out'); return; }
       const val = d.allowRegistration !== false && !d.reachedLimit;
       setAllowRegistration(val);
       localStorage.setItem('verumen_allowRegistration', String(val));
-      if (!d.hasUsers) { setAuthStatus('no-user'); setAuthMode('signup'); return; }
+      // Only an explicit "no users" answer means first-time setup (an error response must never open sign-up)
+      if (d.hasUsers === false) { setAuthStatus('no-user'); setAuthMode('signup'); return; }
       if (!d.ok) {
         // Session gone (expired / revoked) — drop the previous user's cached data too,
         // including what was already loaded into state from localStorage at mount
@@ -443,18 +447,12 @@ export default function App() {
   // Build stable shell props so PageShell (defined at module scope) preserves child component state across App re-renders
   const shellProps = { authUsername, onNavigate: handleNavigate, onLogout: handleLogout, userRole, searchInputRef: globalSearchRef };
 
-  // ── Public routes (accessible without login) ───────────────────────────────
-  if (location.pathname.startsWith('/trade/')) return (
-    <Routes>
-      <Route path="/trade/:id" element={<TradeSharePage />} />
-    </Routes>
-  );
 
   // ── Auth screens ────────────────────────────────────────────────────────────
   if (authStatus === 'loading') return (
     <div className="fixed inset-0 bg-[#0e0e10]">
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
-        <div className="w-8 h-8 border-4 border-zinc-400 border-t-transparent rounded-full animate-spin"/>
+        <AsciiLoader cells={7} className="text-emerald-400 text-lg" />
       </div>
     </div>
   );
@@ -501,9 +499,10 @@ export default function App() {
       <div className="relative flex h-screen items-center justify-center bg-zinc-950 text-white overflow-hidden">
         {authBackground}
         <div className="relative w-full max-w-[264px] sm:max-w-[296px] mx-4 flex flex-col items-center">
+          {siteLock.locked && <LockNotice message={siteLock.message} />}
           <AuthCard>
             <h1 className="mb-4 text-center text-base font-semibold text-white tracking-tight">Forgot password?</h1>
-            {authError && <div className="bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2.5 mb-4 text-sm text-red-400">{authError}</div>}
+            {authError && <div role="alert" className="flex items-start gap-2 text-left rounded-lg border border-red-500/25 bg-red-500/[0.07] px-3 py-2.5 mb-4 text-xs leading-relaxed text-red-300"><span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-red-400 shrink-0" /><span>{authError}</span></div>}
             <div className="flex flex-col gap-3">
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-600 pointer-events-none">
@@ -513,7 +512,7 @@ export default function App() {
                   className="w-full pl-9 pr-4 py-2.5 rounded-lg border text-sm outline-none transition bg-zinc-900/70 border-zinc-800 text-white placeholder-zinc-600 focus:border-emerald-500/40 focus:ring-2 focus:ring-emerald-500/10"/>
               </div>
               <button onClick={handleForgotPassword} disabled={authLoading} className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg transition text-sm">
-                {authLoading ? <span className="flex items-center justify-center gap-2"><span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"/>Sending...</span> : 'Send Reset Link'}
+                {authLoading ? <span className="flex items-center justify-center gap-2"><AsciiLoader cells={3} className="text-white" />Sending…</span> : 'Send Reset Link'}
               </button>
               <button onClick={()=>{setAuthMode('login');setAuthError('');}} className="text-sm text-center text-zinc-400 hover:text-zinc-200 transition">Back to sign in</button>
             </div>
@@ -527,6 +526,7 @@ export default function App() {
       <div className="relative flex h-screen items-center justify-center bg-zinc-950 text-white overflow-hidden">
         {authBackground}
         <div className="relative w-full max-w-[264px] sm:max-w-[296px] mx-4 flex flex-col items-center">
+          {siteLock.locked && <LockNotice message={siteLock.message} />}
           <AuthCard center>
             <div className="w-10 h-10 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center mx-auto mb-4">
               <svg className="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
@@ -545,6 +545,7 @@ export default function App() {
       <div className="relative flex h-screen items-center justify-center bg-zinc-950 text-white overflow-hidden">
         {authBackground}
         <div className="relative w-full max-w-[264px] sm:max-w-[296px] mx-4 flex flex-col items-center">
+          {siteLock.locked && <LockNotice message={siteLock.message} />}
           <AuthCard center>
             <div className="w-10 h-10 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center mx-auto mb-4">
               <svg className="w-5 h-5 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
@@ -562,9 +563,10 @@ export default function App() {
       <div className="relative flex h-screen items-center justify-center bg-zinc-950 text-white overflow-hidden">
         {authBackground}
         <div className="relative w-full max-w-[264px] sm:max-w-[296px] mx-4 flex flex-col items-center">
+          {siteLock.locked && <LockNotice message={siteLock.message} />}
           <AuthCard>
             <p className="text-sm text-zinc-400 mb-4">Enter your new password.</p>
-            {authError && <div className="bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2.5 mb-4 text-sm text-red-400">{authError}</div>}
+            {authError && <div role="alert" className="flex items-start gap-2 text-left rounded-lg border border-red-500/25 bg-red-500/[0.07] px-3 py-2.5 mb-4 text-xs leading-relaxed text-red-300"><span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-red-400 shrink-0" /><span>{authError}</span></div>}
             <div className="flex flex-col gap-3">
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-600 pointer-events-none">
@@ -581,7 +583,7 @@ export default function App() {
                   className="w-full pl-9 pr-4 py-2.5 rounded-lg border text-sm outline-none transition bg-zinc-900/70 border-zinc-800 text-white placeholder-zinc-600 focus:border-emerald-500/40 focus:ring-2 focus:ring-emerald-500/10"/>
               </div>
               <button onClick={handleResetPassword} disabled={authLoading} className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg transition text-sm">
-                {authLoading ? <span className="flex items-center justify-center gap-2"><span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"/>Updating...</span> : 'Set New Password'}
+                {authLoading ? <span className="flex items-center justify-center gap-2"><AsciiLoader cells={3} className="text-white" />Updating…</span> : 'Set New Password'}
               </button>
             </div>
           </AuthCard>
@@ -594,6 +596,7 @@ export default function App() {
       <div className="relative flex h-screen items-center justify-center bg-zinc-950 text-white overflow-hidden">
         {authBackground}
         <div className="relative w-full max-w-[264px] sm:max-w-[296px] mx-4 flex flex-col items-center">
+          {siteLock.locked && <LockNotice message={siteLock.message} />}
           <AuthCard center>
             <EmailVerifyView token={emailVerifyToken} onDone={() => { window.history.replaceState({}, '', '/'); setAuthMode('login'); setSessionExpiredMsg('Email verified — please sign in.'); }}/>
           </AuthCard>
@@ -607,6 +610,7 @@ export default function App() {
         {authBackground}
 
         <div className="relative w-full max-w-[264px] sm:max-w-[296px] mx-4 flex flex-col items-center">
+          {siteLock.locked && <LockNotice message={siteLock.message} />}
           <AuthCard>
             <h1 className="mb-4 text-center text-base font-semibold text-white tracking-tight">{isSignup ? 'Create account' : 'Sign in'}</h1>
             {sessionExpiredMsg && (
@@ -619,7 +623,7 @@ export default function App() {
               </div>
             )}
             {authError && (
-              <div className="bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2.5 mb-4 text-sm text-red-400">{authError}</div>
+              <div role="alert" className="flex items-start gap-2 text-left rounded-lg border border-red-500/25 bg-red-500/[0.07] px-3 py-2.5 mb-4 text-xs leading-relaxed text-red-300"><span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-red-400 shrink-0" /><span>{authError}</span></div>
             )}
             <div className="flex flex-col gap-3">
               {/* Username */}
@@ -678,7 +682,7 @@ export default function App() {
               )}
               <button onClick={handleAuth} disabled={authLoading}
                 className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg transition text-sm mt-1">
-                {authLoading?<span className="flex items-center justify-center gap-2"><span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"/>Signing in...</span>:isSignup?'Create Account':'Sign In'}
+                {authLoading?<span className="flex items-center justify-center gap-2"><AsciiLoader cells={3} className="text-white" />{isSignup ? 'Creating account…' : 'Signing in…'}</span>:isSignup?'Create Account':'Sign In'}
               </button>
               <div className="flex flex-col items-center gap-1">
                 {authStatus==='logged-out' && allowRegistration === true && isSignup && (
@@ -687,11 +691,11 @@ export default function App() {
                     <button onClick={()=>{setAuthMode('login');setAuthError('');setAuthForm({username:'',email:'',password:'',confirmPassword:'',newPassword:''});}} className="text-sm font-semibold text-zinc-400 hover:text-zinc-200 transition">Sign in</button>
                   </div>
                 )}
-                {authStatus==='logged-out' && allowRegistration === true && !isSignup && (
+                {!siteLock.locked && authStatus==='logged-out' && allowRegistration === true && !isSignup && (
                   <button onClick={()=>{setAuthMode('signup');setAuthError('');setAuthForm({username:'',email:'',password:'',confirmPassword:'',newPassword:''});}} className="text-sm font-semibold text-center text-zinc-400 hover:text-zinc-200 transition">Create an account</button>
                 )}
-                {authStatus==='logged-out' && allowRegistration === false && authMode==='login' && <p className="text-xs text-center text-zinc-400">Registration is currently closed.</p>}
-                {!isSignup && <button onClick={()=>{setAuthMode('forgot-password');setAuthError('');setAuthForm(f=>({...f,email:''}));}} className="text-xs font-semibold text-center text-zinc-400 hover:text-zinc-200 transition">Forgot password?</button>}
+                {!siteLock.locked && authStatus==='logged-out' && allowRegistration === false && authMode==='login' && <p className="text-xs text-center text-zinc-400">Registration is currently closed.</p>}
+                {!isSignup && !siteLock.locked && <button onClick={()=>{setAuthMode('forgot-password');setAuthError('');setAuthForm(f=>({...f,email:''}));}} className="text-xs font-semibold text-center text-zinc-400 hover:text-zinc-200 transition">Forgot password?</button>}
               </div>
             </div>
           </AuthCard>
@@ -705,10 +709,13 @@ export default function App() {
   if (isInitializing) return (
     <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#18181b', zIndex: 9999 }}>
       <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)' }}>
-        <div className="animate-spin" style={{ width: '32px', height: '32px', border: '3px solid #52525b', borderTopColor: '#a1a1aa', borderRadius: '50%' }}/>
+        <AsciiLoader cells={7} className="text-emerald-400 text-lg" />
       </div>
     </div>
   );
+
+  // Locked site: everyone but developers gets the lock screen (the server refuses their requests anyway)
+  if (siteLock.locked && userRole !== 'developer') return <LockScreen message={siteLock.message} onSignOut={() => handleLogout()} />;
 
   // ── Main App Return with Routes ─────────────────────────────────────────────
   return (
@@ -716,6 +723,13 @@ export default function App() {
       
       {/* Dimmed, slow ASCII field behind every logged-in page (one instance, so it never restarts on navigation) */}
       <AppBackdrop />
+
+      {/* Reminder for developers while the site is locked (everyone else sees the lock screen) */}
+      {siteLock.locked && (
+        <Link to="/developer/emergencyshutdown" className="fixed bottom-4 left-4 z-[60] flex items-center gap-2 px-3 py-1.5 rounded-md border border-red-500/40 bg-red-950/80 backdrop-blur-md font-mono text-[10px] uppercase tracking-[0.2em] text-red-300 hover:text-red-200 transition">
+          <span className="w-1.5 h-1.5 rounded-full bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.8)] animate-pulse" />Site locked
+        </Link>
+      )}
 
       {/* GlobalBar rendered once here so it never remounts on navigation */}
       <GlobalBar authUsername={authUsername} onLogout={handleLogout} userRole={userRole} searchInputRef={globalSearchRef} />
@@ -728,6 +742,9 @@ export default function App() {
           <Route path="/home" element={<Navigate to="/feed" replace/>}/>
           <Route path="/feed" element={<PageShell {...shellProps}><SocialFeed authUsername={authUsername} onViewProfile={u=>navigate(`/user/${u}`)}/></PageShell>}/>
           <Route path="/friends" element={<PageShell {...shellProps}><FriendsPage authUsername={authUsername}/></PageShell>}/>
+          {/* Developer tools (developer role only; the page itself shows a locked notice to everyone else) */}
+          <Route path="/developer" element={<Navigate to="/developer/overview" replace/>}/>
+          <Route path="/developer/:tool" element={<PageShell {...shellProps}><DevTools userRole={userRole}/></PageShell>}/>
           {/* Skins routes */}
           <Route path="/skins/overview" element={<PageShell {...shellProps}><CSSkins authUsername={authUsername}/></PageShell>}/>
           <Route path="/skins/inventory" element={<PageShell {...shellProps}><CSSkins authUsername={authUsername}/></PageShell>}/>
@@ -741,7 +758,7 @@ export default function App() {
           <Route path="/user/:username" element={<ProfileRoute authUsername={authUsername} authToken={authToken} shellProps={shellProps}/>}/>
 
           {/* Admin routes — single wildcard prevents remount on sub-nav */}
-          <Route path="/adminpanel/*" element={<PageShell {...shellProps}><AdminPanel authUsername={authUsername}/></PageShell>}/>
+          <Route path="/adminpanel/*" element={<PageShell {...shellProps}><AdminPanel authUsername={authUsername} userRole={userRole}/></PageShell>}/>
 
           <Route path="/moderatorpanel" element={<PageShell {...shellProps}><ModeratorPanel authUsername={authUsername} userRole={userRole}/></PageShell>}/>
           <Route path="*" element={<Navigate to="/" replace/>}/>

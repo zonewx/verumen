@@ -8,7 +8,6 @@ export const IconX = (p) => <Svg {...p}><path d="M18 6 6 18M6 6l12 12"/></Svg>;
 
 export const IconRefresh = (p) => <Svg {...p}><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></Svg>;
 
-export const IconSpinner = ({ className = '', ...p }) => <Svg {...p} className={`animate-spin ${className}`}><path d="M21 12a9 9 0 1 1-6.22-8.56"/></Svg>;
 
 export const IconSearch = (p) => <Svg {...p}><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></Svg>;
 

@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import apiCache from './apiCache';
 import { getToken } from './tokenStore';
-import { Panel, TermLoading, termBtn, termInput } from './term';
+import { Panel, TermLoading, AsciiLoader, termBtn, termInput } from './term';
 import { IconRefresh, IconSearch } from './icons';
 
 // Readable names for the actions the server records. Unknown actions fall back to the raw name.
@@ -92,7 +92,7 @@ export default function ModLog() {
           {entries ? `${rows.length}${q ? ` of ${entries.length}` : ''} entr${rows.length === 1 ? 'y' : 'ies'}` : ''}
         </p>
         <button onClick={refresh} disabled={loading} className={`${termBtn} ml-auto`}>
-          <IconRefresh size={11} className={loading ? 'animate-spin' : ''} />Refresh
+          {loading ? <AsciiLoader cells={3} /> : <IconRefresh size={11} />}Refresh
         </button>
       </div>
 

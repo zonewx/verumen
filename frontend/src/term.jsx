@@ -83,11 +83,52 @@ export function AsciiBar({ pct, color = 'text-emerald-400', className = '' }) {
   );
 }
 
-// Loading: pulsing emerald dot and a mono label, in place of spinners
+// ── Loading animation ────────────────────────────────────────────────────────
+// A short row of mono characters stepping up and down the ASCII density ramp in a wave (each cell one step
+// behind its neighbour), in emerald with a soft glow. Same family as the ASCII backdrop and the favicon scramble.
+// Every loader on the page shares one clock, so they move in sync and only one timer runs.
+const LOAD_RAMP = ' .:-=+*#%@';
+const LOAD_STEP_MS = 85;
+const loaderSubs = new Set();
+let loaderTick = 0;
+let loaderTimer = null;
+const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+function useLoaderTick() {
+  const [t, setT] = useState(loaderTick);
+  useEffect(() => {
+    if (reducedMotion()) return; // still frame
+    loaderSubs.add(setT);
+    if (!loaderTimer) loaderTimer = setInterval(() => { loaderTick++; loaderSubs.forEach(fn => fn(loaderTick)); }, LOAD_STEP_MS);
+    return () => {
+      loaderSubs.delete(setT);
+      if (!loaderSubs.size) { clearInterval(loaderTimer); loaderTimer = null; }
+    };
+  }, []);
+  return t;
+}
+
+// cells: how many characters wide; className: colour/size (emerald by default)
+export function AsciiLoader({ cells = 5, className = 'text-emerald-400' }) {
+  const t = useLoaderTick();
+  const top = LOAD_RAMP.length - 1, period = top * 2;
+  let chars = '';
+  for (let i = 0; i < cells; i++) {
+    const k = (((t + top - i * 2) % period) + period) % period; // ping-pong through the ramp
+    chars += LOAD_RAMP[k <= top ? k : period - k];
+  }
+  return (
+    <span aria-hidden="true" className={`inline-block font-mono font-bold leading-none whitespace-pre tracking-[0.15em] [text-shadow:0_0_6px_rgba(16,185,129,0.6)] ${className}`}>
+      {chars}
+    </span>
+  );
+}
+
+// Loading state: the ASCII loader and a mono label
 export function TermLoading({ label = 'loading…', className = 'py-10' }) {
   return (
-    <p className={`flex items-center justify-center gap-2 font-mono text-[11px] text-zinc-500 ${className}`}>
-      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />{label}
+    <p role="status" className={`flex items-center justify-center gap-2.5 font-mono text-[11px] text-zinc-500 ${className}`}>
+      <AsciiLoader />{label}
     </p>
   );
 }
@@ -100,7 +141,12 @@ const BADGE_TONES = {
   orange: 'border-orange-500/40 bg-orange-500/10 text-orange-300',
   green: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
   amber: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
+  violet: 'border-violet-500/40 bg-violet-500/10 text-violet-300',
 };
+// Badge colour per role (user has no badge)
+export const ROLE_TONE = { developer: 'violet', admin: 'red', moderator: 'blue' };
+export const isAdminRole = role => role === 'admin' || role === 'developer';
+export const isStaffRole = role => isAdminRole(role) || role === 'moderator';
 export function Badge({ tone = 'zinc', children }) {
   return <span className={`inline-flex items-center px-1.5 py-px rounded border font-mono text-[10px] uppercase tracking-wider ${BADGE_TONES[tone] || BADGE_TONES.zinc}`}>{children}</span>;
 }
