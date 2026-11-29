@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import apiCache from './apiCache';
 import { getToken } from './tokenStore';
 import { flash } from './flash';
-import { termBtn, termBtnGo, termInput, termLabel, termCard, Panel, Badge, Dot, TermLoading, AsciiLoader } from './term';
+import { termBtn, termBtnGo, termInput, termLabel, termCard, Panel, Badge, Dot, TermLoading, AsciiLoader, Busy } from './term';
 import { IconImage } from './icons';
 
 const COUNTRIES = [
@@ -279,7 +279,7 @@ export default function ProfileEditPage({ authUsername }) {
                 </p>
                 <a href={`https://steamcommunity.com/profiles/${steam.id}`} target="_blank" rel="noopener noreferrer" className="font-mono text-[11px] text-zinc-500 hover:text-zinc-200 transition">{steam.id} ↗</a>
               </div>
-              <button onClick={unlinkSteam} disabled={steamBusy} className={termBtn}>{steamBusy ? 'Unlinking…' : 'Unlink'}</button>
+              <button onClick={unlinkSteam} disabled={steamBusy} className={termBtn}>{steamBusy ? <Busy label="Unlinking" /> : 'Unlink'}</button>
             </div>
           ) : (
             <div className="flex flex-col items-start gap-2">
@@ -331,7 +331,7 @@ export default function ProfileEditPage({ authUsername }) {
             </p>
             <div className="flex gap-2">
               <button onClick={discard} className={`${termBtn} px-3 py-1.5`}>Discard</button>
-              <button onClick={save} disabled={saving} className={`${termBtnGo} px-3 py-1.5`}>{saving ? 'Saving…' : 'Save changes'}</button>
+              <button onClick={save} disabled={saving} className={`${termBtnGo} px-3 py-1.5`}>{saving ? <Busy label="Saving" /> : 'Save changes'}</button>
             </div>
           </div>
         </div>

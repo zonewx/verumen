@@ -6,7 +6,7 @@ import { useIsOnline, isRealtimeLive } from './presence';
 import { getToken } from './tokenStore';
 import { contentColumn } from './ui';
 import { flash } from './flash';
-import { termBtn, termBtnGo, termBtnDanger, termInput, termCard, Dot, TermLoading, AsciiLoader } from './term';
+import { termBtn, termBtnGo, termBtnDanger, termInput, termCard, Dot, TermLoading, AsciiLoader, Busy } from './term';
 
 // Terminal design: posts are dark translucent cards with mono meta text
 // relative + raised while its options menu is open: each card is its own stacking context (backdrop blur), so the
@@ -335,7 +335,7 @@ function ActivityCard({ item, onDelete, onSaveEdit, isOwn }) {
             />
             <div className="flex gap-2 mt-2">
               <button onClick={handleSave} disabled={saving} className={termBtnGo}>
-                {saving ? 'Saving…' : 'Save'}
+                {saving ? <Busy label="Saving" /> : 'Save'}
               </button>
               <button onClick={() => { setEditing(false); setEditCaption(item.caption || ''); }} className={termBtn}>
                 Cancel
@@ -396,7 +396,6 @@ export default function SocialFeed({ authUsername, onViewProfile }) {
   const [feed, setFeed] = useState(() => apiCache.get('/api/feed') || []);
   const [friends, setFriends] = useState(() => apiCache.get('/api/friends') || { friends: [], incoming: [], outgoing: [] });
   const [feedLoading, setFeedLoading] = useState(!apiCache.has('/api/feed'));
-  const [friendsLoading, setFriendsLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [announcements, setAnnouncements] = useState(() => apiCache.get('/api/announcements') || []);
@@ -428,14 +427,12 @@ export default function SocialFeed({ authUsername, onViewProfile }) {
     setRefreshing(false);
   }, [authUsername]);
 
-  const fetchFriends = useCallback(async ({ silent = false } = {}) => {
-    if (!silent) setFriendsLoading(true);
+  const fetchFriends = useCallback(async () => {
     try {
       const data = await fetch('/api/friends', { headers: h }).then(r => r.json());
       apiCache.set('/api/friends', data);
       setFriends(data);
-    } catch(e) {}
-    if (!silent) setFriendsLoading(false);
+    } catch { /* keep the last friends list */ }
   }, [authUsername]);
 
   useEffect(() => {
@@ -448,7 +445,7 @@ export default function SocialFeed({ authUsername, onViewProfile }) {
 
   // When live presence isn't connected, poll so friends' online status stays fresh
   useEffect(() => {
-    const id = setInterval(() => { if (!isRealtimeLive() && document.visibilityState === 'visible') fetchFriends({ silent: true }); }, 60 * 1000);
+    const id = setInterval(() => { if (!isRealtimeLive() && document.visibilityState === 'visible') fetchFriends(); }, 60 * 1000);
     return () => clearInterval(id);
   }, [fetchFriends]);
 
@@ -461,7 +458,7 @@ export default function SocialFeed({ authUsername, onViewProfile }) {
         u.username !== authUsername &&
         u.username.toLowerCase().includes(q.toLowerCase())
       ));
-    } catch(e) {}
+    } catch { /* ignore */ }
   };
 
   const sendRequest = async (username) => {
@@ -479,12 +476,6 @@ export default function SocialFeed({ authUsername, onViewProfile }) {
   const declineRequest = async (username) => {
     await fetch(`/api/friends/decline/${username}`, { method: 'POST', headers: h });
     flash('Request declined.'); fetchFriends();
-  };
-
-  const removeFriend = async (username) => {
-    if (!confirm(`Remove ${username} from friends?`)) return;
-    await fetch(`/api/friends/remove/${username}`, { method: 'POST', headers: h });
-    flash(`Removed ${username}.`); fetchFriends(); fetchFeed();
   };
 
   const deleteActivity = async (id) => {
@@ -538,7 +529,7 @@ export default function SocialFeed({ authUsername, onViewProfile }) {
       const data = await res.json();
       if (data.success) { closePostForm(); flash('✓ Posted'); fetchFeed(); }
       else flash('✗ ' + (data.error || 'Failed to post'));
-    } catch(e) { flash('✗ Failed to post'); }
+    } catch { flash('✗ Failed to post'); }
     setUploading(false);
   };
 
@@ -659,7 +650,7 @@ export default function SocialFeed({ authUsername, onViewProfile }) {
                       Cancel
                     </button>
                     <button onClick={postScreenshot} disabled={!canPost} className={`${termBtnGo} px-3 py-1.5`}>
-                      {uploading ? 'Posting…' : 'Post'}
+                      {uploading ? <Busy label="Posting" /> : 'Post'}
                     </button>
                   </div>
                 </div>

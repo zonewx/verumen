@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import apiCache from './apiCache';
 import { getToken } from './tokenStore';
-import { termBtn, termBtnGo, termBtnDanger, termInput, termCard, Dot, TermLoading, Badge, Panel, ROLE_TONE } from './term';
+import { termBtn, termBtnGo, termBtnDanger, termInput, termCard, Dot, TermLoading, Badge, Panel, ROLE_TONE, Busy } from './term';
 
 // Terminal design helpers for this page
 const monoMeta = 'font-mono text-[11px] text-zinc-500';
@@ -115,7 +115,6 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
   }
 
   const [profile, setProfile] = useState(() => apiCache.get(`/api/users/${targetUser}/profile`));
-  const [loadingProfile, setLoadingProfile] = useState(!apiCache.has(`/api/users/${targetUser}/profile`));
   const [userActivity, setUserActivity] = useState(() => apiCache.get(`/api/users/${targetUser}/activity`) || []);
   const [loadingActivity, setLoadingActivity] = useState(false);
   const [csTrades, setCsTrades] = useState(null);
@@ -139,7 +138,6 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
   useEffect(() => {
     const cached = apiCache.get(`/api/users/${targetUser}/profile`);
     setProfile(cached || null);
-    setLoadingProfile(!cached);
     setUserActivity(apiCache.get(`/api/users/${targetUser}/activity`) || []);
     setCsTrades(null);
     setFriends([]);
@@ -175,14 +173,12 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
   }, [authToken]);
 
   async function fetchProfile() {
-    setLoadingProfile(true);
     try {
       const res = await fetch(`/api/users/${targetUser}/profile`, { headers: h });
       const data = await res.json();
       apiCache.set(`/api/users/${targetUser}/profile`, data);
       setProfile(data);
-    } catch(e) {}
-    setLoadingProfile(false);
+    } catch { /* keep what's shown */ }
   }
 
   async function loadUserActivity() {
@@ -216,7 +212,7 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
       const headers = token ? { Authorization: `Bearer ${token}` } : {};
       const res = await fetch(`/api/users/${targetUser}/cs-trades`, { headers });
       if (res.ok) setCsTrades(await res.json());
-    } catch(e) {}
+    } catch { /* ignore */ }
     setLoadingCsTrades(false);
   }
 
@@ -233,7 +229,7 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
     try {
       const res = await fetch(`/api/users/${targetUser}/friends`, { headers: h });
       if (res.ok) setFriends(await res.json());
-    } catch(e) {}
+    } catch { /* ignore */ }
     if (!silent) setLoadingFriends(false);
   }
 
@@ -668,7 +664,7 @@ function ActivityItem({ activity, isOwn, onDelete, onSaveEdit, profileAvatar }) 
                 onClick={async () => { setSaving(true); await onSaveEdit(activity.id, editCaption); setSaving(false); setEditing(false); }}
                 disabled={saving}
                 className={termBtnGo}
-              >{saving ? 'Saving…' : 'Save'}</button>
+              >{saving ? <Busy label="Saving" /> : 'Save'}</button>
               <button onClick={() => { setEditing(false); setEditCaption(activity.caption || ''); }} className={termBtn}>Cancel</button>
             </div>
           </div>

@@ -157,9 +157,7 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [showChangePassword, setShowChangePassword] = useState(false);
   const [sessionExpiredMsg, setSessionExpiredMsg] = useState('');
-  const [announcements, setAnnouncements] = useState([]);
   const [userRole, setUserRole] = useState(() => localStorage.getItem('auth_role') || 'user');
   const [allowRegistration, setAllowRegistration] = useState(() => {
     const early = window.__AUTH_STATUS_DATA;
@@ -221,7 +219,7 @@ export default function App() {
         } else {
           handleLogout();
         }
-      } catch(e) {}
+      } catch { /* ignore */ }
     }, 45 * 60 * 1000);
     return () => clearInterval(interval);
   }, [authStatus]);
@@ -257,7 +255,7 @@ export default function App() {
       localStorage.setItem('auth_role', d.role || 'user');
       if (Array.isArray(d.feed)) apiCache.set('/api/feed', d.feed);
       if (d.friends) apiCache.set('/api/friends', d.friends);
-      if (Array.isArray(d.announcements)) { apiCache.set('/api/announcements', d.announcements); setAnnouncements(d.announcements); }
+      if (Array.isArray(d.announcements)) apiCache.set('/api/announcements', d.announcements);
       setAuthStatus('logged-in');
     }).catch(() => setAuthStatus('logged-out'));
   }, []);
@@ -369,16 +367,6 @@ export default function App() {
       setAllowRegistration(val); localStorage.setItem('verumen_allowRegistration', String(val));
       if (!val) setAuthMode('login');
     }).catch(() => {});
-  };
-
-  const handleChangePassword = async () => {
-    setAuthError(''); setAuthLoading(true);
-    try {
-      const res = await apiFetch('/api/auth/change-password', { method: 'POST', body: JSON.stringify({ currentPassword: authForm.password, newPassword: authForm.newPassword }) });
-      if (!res.ok) { const data = await res.json(); setAuthError(data.error); setAuthLoading(false); return; }
-      setShowChangePassword(false); setAuthForm(f => ({ ...f, password: '', newPassword: '' }));
-    } catch { setAuthError('Failed.'); }
-    setAuthLoading(false);
   };
 
   const handleNavigate = (dest, param = null) => {
@@ -746,9 +734,9 @@ export default function App() {
           <Route path="/developer" element={<Navigate to="/developer/overview" replace/>}/>
           <Route path="/developer/:tool" element={<PageShell {...shellProps}><DevTools userRole={userRole}/></PageShell>}/>
           {/* Skins routes */}
-          <Route path="/skins/overview" element={<PageShell {...shellProps}><CSSkins authUsername={authUsername}/></PageShell>}/>
-          <Route path="/skins/inventory" element={<PageShell {...shellProps}><CSSkins authUsername={authUsername}/></PageShell>}/>
-          <Route path="/skins/traderegistry" element={<PageShell {...shellProps}><CSSkins authUsername={authUsername}/></PageShell>}/>
+          <Route path="/skins/overview" element={<PageShell {...shellProps}><CSSkins/></PageShell>}/>
+          <Route path="/skins/inventory" element={<PageShell {...shellProps}><CSSkins/></PageShell>}/>
+          <Route path="/skins/traderegistry" element={<PageShell {...shellProps}><CSSkins/></PageShell>}/>
           <Route path="/settings" element={<PageShell {...shellProps}><SettingsPage authUsername={authUsername}/></PageShell>}/>
           {/* The Steam link callback returns here; forward to the user's own edit page, keeping
               the steam_success / steam_error params so the result is shown */}
@@ -761,7 +749,7 @@ export default function App() {
           <Route path="/adminpanel/users" element={<Navigate to="/adminpanel/usermanagement" replace/>}/>
           <Route path="/adminpanel/*" element={<PageShell {...shellProps}><AdminPanel authUsername={authUsername} userRole={userRole}/></PageShell>}/>
 
-          <Route path="/moderatorpanel" element={<PageShell {...shellProps}><ModeratorPanel authUsername={authUsername} userRole={userRole}/></PageShell>}/>
+          <Route path="/moderatorpanel" element={<PageShell {...shellProps}><ModeratorPanel authUsername={authUsername}/></PageShell>}/>
           <Route path="*" element={<Navigate to="/" replace/>}/>
         </Routes>
         </Suspense>

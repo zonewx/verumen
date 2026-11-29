@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { getToken } from './tokenStore';
 import { flash } from './flash';
 import { setSiteLock } from './siteLock';
-import { Panel, Badge, TermLoading, termBtnGo, termBtnDanger, termInput, termLabel } from './term';
+import { Panel, Badge, TermLoading, termBtnGo, termBtnDanger, termInput, termLabel, Busy } from './term';
 
 // Developer tools → Emergency shutdown: lock the whole site in an emergency (e.g. someone got access they shouldn't have).
 // The server enforces the lock; this page shows the state and changes it (password required every time).
@@ -82,7 +82,7 @@ export default function DevShutdown() {
               <input type="password" value={password} onChange={e => { setPassword(e.target.value); setError(''); }} onKeyDown={e => e.key === 'Enter' && canUnlock && submit(false)} autoComplete="current-password" className={termInput} />
             </div>
             {error && <p className="font-mono text-[11px] text-red-400">{error}</p>}
-            <button onClick={() => submit(false)} disabled={!canUnlock} className={`${termBtnGo} self-start px-3 py-1.5`}>{busy ? 'Unlocking…' : 'Unlock site'}</button>
+            <button onClick={() => submit(false)} disabled={!canUnlock} className={`${termBtnGo} self-start px-3 py-1.5`}>{busy ? <Busy label="Unlocking" /> : 'Unlock site'}</button>
           </div>
         </Panel>
       ) : (
@@ -102,7 +102,7 @@ export default function DevShutdown() {
               <input value={confirm} onChange={e => setConfirm(e.target.value)} onKeyDown={e => e.key === 'Enter' && canLock && submit(true)} placeholder={CONFIRM_WORD} className={`${termInput} font-mono`} />
             </div>
             {error && <p className="font-mono text-[11px] text-red-400">{error}</p>}
-            <button onClick={() => submit(true)} disabled={!canLock} className={`${termBtnDanger} self-start px-3 py-1.5`}>{busy ? 'Locking…' : 'Lock site'}</button>
+            <button onClick={() => submit(true)} disabled={!canLock} className={`${termBtnDanger} self-start px-3 py-1.5`}>{busy ? <Busy label="Locking" className="text-red-300" /> : 'Lock site'}</button>
           </div>
         </Panel>
       )}

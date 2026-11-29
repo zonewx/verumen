@@ -766,15 +766,6 @@ app.post('/api/auth/reset-password', authRateLimit, async (req, res) => {
   res.json({ success: true });
 });
 
-app.post('/api/auth/verify-password', requireUser, authRateLimit, async (req, res) => {
-  const { password } = req.body;
-  if (!password) return res.status(400).json({ error: 'Password required.' });
-  const email = `${req.username.toLowerCase()}@statera.local`;
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) return res.status(401).json({ error: 'Incorrect password.' });
-  res.json({ success: true });
-});
-
 // ── Profile routes ──────────────────────────────────────────────────────────
 app.get('/api/users', requireUser, async (req, res) => {
   const { data, error } = await db.from('profiles').select('username, role, bio, public_inventory, avatar_base64, created_at, steam_id');
@@ -860,67 +851,6 @@ async function viewerMayAccess(req, profile) {
   return !!data?.user;
 }
 const PRIVATE_PROFILE_ERROR = { error: 'This profile is private. Log in to view it.' };
-
-app.get('/api/users/:username/inventory', publicRateLimit, async (req, res) => {
-  const { data: profile } = await db.from('profiles').select('id, public_inventory, steam_id, steam_verified, is_public').eq('username', req.params.username).single();
-  if (!profile) return res.status(404).json({ error: 'User not found' });
-  if (!(await viewerMayAccess(req, profile))) return res.status(403).json(PRIVATE_PROFILE_ERROR);
-  if (!profile.public_inventory || !profile.steam_id || !profile.steam_verified) return res.status(403).json({ error: "This user's inventory is private." });
-  try {
-    const data = await fetchSteamInventory(profile.steam_id);
-    if (!data?.assets) return res.status(404).json({ error: 'Inventory not found or private on Steam' });
-    const descMap = {};
-    (data.descriptions || []).forEach(d => { descMap[`${d.classid}_${d.instanceid}`] = d; });
-    const items = (data.assets || []).map(asset => {
-      const desc = descMap[`${asset.classid}_${asset.instanceid}`];
-      const name = desc?.market_hash_name || desc?.name || 'Unknown';
-      const actionLink = desc?.actions?.[0]?.link;
-      const inspectLink = actionLink
-        ? actionLink.replace('%owner_steamid%', profile.steam_id).replace('%assetid%', asset.assetid).replace('%d%', '0')
-        : null;
-      return { name, iconUrl: desc?.icon_url ? `https://community.cloudflare.steamstatic.com/economy/image/${desc.icon_url}/128x128` : null, type: desc?.type || '', assetId: asset.assetid, inspectLink };
-    }).filter(i => i.name !== 'Unknown');
-    res.json({ items, count: items.length });
-  } catch(e) { res.status(500).json({ error: e.message }); }
-});
-
-// ── CS float lookup (proxy to CSFloat API) ──────────────────────────────────
-app.get('/api/cs/float', requireUser, userRateLimit(20, 60 * 1000, 'cs-float'), async (req, res) => {
-  const { link } = req.query;
-  if (!link) return res.status(400).json({ error: 'Missing link' });
-  try {
-    const r = await fetchJSON(`https://api.csfloat.com/?url=${encodeURIComponent(link)}`);
-    if (r.error) return res.status(400).json({ error: r.error });
-    const info = r.iteminfo;
-    res.json({ float: info.floatvalue, paintSeed: info.paintseed, paintIndex: info.paintindex });
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
-
-// Public single-trade endpoint — UUID acts as the access token (not guessable)
-app.get('/api/cs/trades/:id/public', async (req, res) => {
-  const { data: item, error } = await db
-    .from('cs_inventory')
-    .select('id, skin_name, exterior, float_value, pattern, purchase_price, purchase_date, sold, notes, screenshot_url, user_id, cs_sales(sale_price, sale_date, screenshot_url)')
-    .eq('share_token', req.params.id)
-    .single();
-  if (error || !item) return res.status(404).json({ error: 'Trade not found' });
-  const { data: profile } = await db.from('profiles').select('username').eq('id', item.user_id).single();
-  const sale = item.cs_sales?.[0] ?? null;
-  res.json({
-    id: item.id,
-    skinName: item.skin_name,
-    exterior: item.exterior,
-    floatValue: item.float_value,
-    pattern: item.pattern,
-    purchasePrice: item.purchase_price,
-    purchaseDate: item.purchase_date,
-    sold: item.sold,
-    salePrice: sale?.sale_price ?? null,
-    saleDate: sale?.sale_date ?? null,
-    screenshotUrl: item.screenshot_url || sale?.screenshot_url || null,
-    username: profile?.username ?? null,
-  });
-});
 
 // Server-rendered trade share page — handles og: meta tags for link previews (Discord, etc.)
 function buildTradePageHtml(opts) {
@@ -1595,11 +1525,6 @@ app.get('/api/feed', requireUser, async (req, res) => {
 });
 
 const FRIEND_POST_TTL_MS = 24 * 60 * 60 * 1000;
-
-app.get('/api/activity/mine', requireUser, async (req, res) => {
-  const { data } = await db.from('activity').select('*').eq('user_id', req.user.id).order('created_at', { ascending:false }).limit(50);
-  res.json(data||[]);
-});
 
 // Get a specific user's public activity
 app.get('/api/users/:username/activity', requireUser, async (req, res) => {
@@ -2598,41 +2523,6 @@ app.get('/api/steam/callback', async (req, res) => {
 app.delete('/api/steam/unlink', requireUser, async (req, res) => {
   await db.from('profiles').update({ steam_id: '', steam_verified: false }).eq('id', req.user.id);
   res.json({ success: true });
-});
-
-// Keep lookup for profile display
-app.get('/api/steam/lookup/:steamId', requireUser, userRateLimit(10, 60 * 1000, 'steam-lookup'), async (req, res) => {
-  const STEAM_KEY = process.env.STEAM_API_KEY;
-  if (!STEAM_KEY) return res.status(500).json({ error: 'Steam API not configured.' });
-  const { steamId } = req.params;
-
-  // Support both SteamID64 and vanity URLs
-  let resolvedId = steamId;
-
-  // If not a 17-digit number, try resolving as vanity URL
-  if (!/^\d{17}$/.test(steamId)) {
-    try {
-      const vanityRes = await fetchJSON(`https://api.steampowered.com/ISteamUser/ResolveVanityURL/v0001/?key=${STEAM_KEY}&vanityurl=${encodeURIComponent(steamId)}`);
-      if (vanityRes?.response?.success === 1) {
-        resolvedId = vanityRes.response.steamid;
-      } else {
-        return res.status(404).json({ error: 'Steam profile not found. Try using your SteamID64 instead.' });
-      }
-    } catch(e) { return res.status(500).json({ error: 'Steam API error.' }); }
-  }
-
-  try {
-    const data = await fetchJSON(`https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v0002/?key=${STEAM_KEY}&steamids=${resolvedId}`);
-    const player = data?.response?.players?.[0];
-    if (!player) return res.status(404).json({ error: 'Steam profile not found.' });
-    res.json({
-      steamId: resolvedId,
-      name: player.personaname,
-      avatar: player.avatarmedium,
-      profileUrl: player.profileurl,
-      visibility: player.communityvisibilitystate === 3 ? 'public' : 'private',
-    });
-  } catch(e) { res.status(500).json({ error: 'Steam API error: ' + e.message }); }
 });
 
 

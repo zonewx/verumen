@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getToken } from './tokenStore';
-import { termBtnGo, termInput, termLabel, Panel, Badge } from './term';
+import { termBtnGo, termInput, termLabel, Panel, Badge, Busy } from './term';
 
 const authHeaders = () => {
   const token = getToken();
@@ -75,7 +75,7 @@ function UsernameSection({ authUsername }) {
               className={`${termInput} flex-1`}
             />
             <button onClick={submit} disabled={busy || !newUsername.trim()} className={`${termBtnGo} px-3 shrink-0`}>
-              {busy ? 'Saving…' : 'Change username'}
+              {busy ? <Busy label="Saving" /> : 'Change username'}
             </button>
           </div>
           <p className={hint}>3–20 characters: letters, numbers and underscores.</p>
@@ -152,7 +152,7 @@ function EmailSection() {
           <input type="password" value={form.password} onChange={set('password')} onKeyDown={e => e.key === 'Enter' && submit()} autoComplete="current-password" className={termInput} />
         </div>
         <div>
-          <button onClick={submit} disabled={!canSubmit} className={`${termBtnGo} px-3 py-1.5`}>{busy ? 'Sending…' : 'Change email'}</button>
+          <button onClick={submit} disabled={!canSubmit} className={`${termBtnGo} px-3 py-1.5`}>{busy ? <Busy label="Sending" /> : 'Change email'}</button>
         </div>
       </div>
       <Status msg={msg} />
@@ -204,7 +204,7 @@ function PasswordSection() {
           {mismatch && <p className="font-mono text-[11px] mt-1.5 text-red-400">passwords don't match</p>}
         </div>
         <div>
-          <button onClick={submit} disabled={!canSubmit} className={`${termBtnGo} px-3 py-1.5`}>{busy ? 'Saving…' : 'Change password'}</button>
+          <button onClick={submit} disabled={!canSubmit} className={`${termBtnGo} px-3 py-1.5`}>{busy ? <Busy label="Saving" /> : 'Change password'}</button>
         </div>
       </div>
       <Status msg={msg} />

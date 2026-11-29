@@ -133,6 +133,11 @@ export function TermLoading({ label = 'Loading', className = 'py-10' }) {
   );
 }
 
+// Busy: a button's in-progress label: the text, then the ASCII loader (no "…")
+export function Busy({ label, className = 'text-emerald-400' }) {
+  return <>{label}<AsciiLoader cells={3} className={className} /></>;
+}
+
 // Badge: small mono tag; tone picks the colour
 const BADGE_TONES = {
   zinc: 'border-zinc-700 bg-zinc-800/60 text-zinc-300',

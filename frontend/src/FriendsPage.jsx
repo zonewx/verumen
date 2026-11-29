@@ -46,7 +46,7 @@ export default function FriendsPage() {
         setIncoming(Array.isArray(data.incoming) ? data.incoming : []);
         setOutgoing(Array.isArray(data.outgoing) ? data.outgoing : []);
       }
-    } catch (e) {}
+    } catch { /* ignore */ }
     setLoading(false);
   }
 

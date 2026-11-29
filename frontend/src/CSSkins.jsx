@@ -4,7 +4,7 @@ import apiCache from './apiCache';
 import { getToken } from './tokenStore';
 import { flash } from './flash';
 import { contentColumn } from './ui';
-import { termBtn, termBtnGo, termBtnDanger, termInput, termCard, termLabel, Dot, TermLoading, Badge, Panel, AsciiLoader } from './term';
+import { termBtn, termBtnGo, termBtnDanger, termInput, termCard, termLabel, Dot, TermLoading, Badge, Panel, AsciiLoader, Busy } from './term';
 
 // Section list on the left (replaces the Skins dropdown in the top bar), same as the admin/moderator panels
 const SKINS_SECTIONS = [
@@ -200,7 +200,6 @@ function authHeaders(extra = {}) {
 function SkinCard({ item, onClick, inRegistry, registryId }) {
   const [hovered, setHovered] = useState(false);
   const isSpecial = item.quality && (item.quality.includes('StatTrak') || item.quality.includes('Souvenir'));
-  const isKnifeOrGloves = item.rarity === 'Extraordinary';
   const qualityColor = item.quality?.includes('StatTrak') ? '#cf6a32' : item.quality?.includes('Souvenir') ? '#ffd700' : null;
 
   const addRegistryUrl = (() => {
@@ -330,7 +329,7 @@ function SkinCard({ item, onClick, inRegistry, registryId }) {
   );
 }
 
-export default function CSSkins({ authUsername }) {
+export default function CSSkins() {
   const location = useLocation();
   const navigate = useNavigate();
   const tab = location.pathname === '/skins/inventory' ? 'inventory'
@@ -508,7 +507,7 @@ const [inventory, setInventory] = useState(() => apiCache.get('/api/cs/inventory
           const { data, ts, v } = JSON.parse(cached);
           if (v === INVENTORY_CACHE_VERSION && Date.now() - ts < INVENTORY_CACHE_TTL) { setSteamInventory(data); return; }
         }
-      } catch(e) {}
+      } catch { /* ignore */ }
     }
     setSteamLoading(true); setSteamError('');
     try {
@@ -517,7 +516,7 @@ const [inventory, setInventory] = useState(() => apiCache.get('/api/cs/inventory
       if (!res.ok) { setSteamError(data.error || 'Failed to fetch inventory'); }
       else {
         setSteamInventory(data);
-        try { localStorage.setItem(`steam_inv_cache:${id}`, JSON.stringify({ data, ts: Date.now(), v: INVENTORY_CACHE_VERSION })); } catch(e) {}
+        try { localStorage.setItem(`steam_inv_cache:${id}`, JSON.stringify({ data, ts: Date.now(), v: INVENTORY_CACHE_VERSION })); } catch { /* ignore */ }
       }
     } catch(e) { setSteamError('Network error: ' + e.message); }
     setSteamLoading(false);
@@ -534,16 +533,16 @@ const [inventory, setInventory] = useState(() => apiCache.get('/api/cs/inventory
         const { data, ts, v } = JSON.parse(cached);
         if (v === INVENTORY_CACHE_VERSION && Date.now() - ts < INVENTORY_CACHE_TTL) { setModalInventory((data.items || []).filter(i => i.tradable)); return; }
       }
-    } catch(e) {}
+    } catch { /* ignore */ }
     setModalInvLoading(true);
     try {
       const res = await fetch(`/api/cs/steam/inventory/${id}`, { headers: authHeaders() });
       const data = await res.json();
       if (res.ok) {
         setModalInventory((data.items || []).filter(i => i.tradable));
-        try { localStorage.setItem(`steam_inv_cache:${id}`, JSON.stringify({ data, ts: Date.now(), v: INVENTORY_CACHE_VERSION })); } catch(e) {}
+        try { localStorage.setItem(`steam_inv_cache:${id}`, JSON.stringify({ data, ts: Date.now(), v: INVENTORY_CACHE_VERSION })); } catch { /* ignore */ }
       }
-    } catch(e) {}
+    } catch { /* ignore */ }
     setModalInvLoading(false);
   };
 
@@ -575,7 +574,7 @@ const [inventory, setInventory] = useState(() => apiCache.get('/api/cs/inventory
     try {
       const res = await fetch(`/api/cs/skins/search/${encodeURIComponent(q)}`, { headers: authHeaders() });
       setSkinSearchResults(await res.json());
-    } catch(e) {}
+    } catch { /* ignore */ }
   };
 
   const addItem = async () => {
@@ -1413,7 +1412,7 @@ const [inventory, setInventory] = useState(() => apiCache.get('/api/cs/inventory
                                   disabled={iconResetting}
                                   className={termBtn}
                                 >
-                                  {iconResetting ? 'Fetching…' : 'Refresh icon'}
+                                  {iconResetting ? <Busy label="Fetching" /> : 'Refresh icon'}
                                 </button>
                                 <p className="font-mono text-[11px] mt-1.5 text-zinc-500">Fetches from Steam Market. Use if the wrong image shows.</p>
                               </div>

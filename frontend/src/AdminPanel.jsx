@@ -7,7 +7,7 @@ import { IconX, IconRefresh, IconSearch } from './icons';
 import ModLog from './ModLog';
 import AuthBackdrop from './AuthBackdrop';
 import { AuthCard, EmailVerifyView } from './AuthScreens';
-import { Panel, Stat, AsciiBar, TermLoading, Badge, Dot, termBtn, termBtnGo, termBtnDanger, termInput, termCard, termLabel, termStrip, noSpinner, ROLE_TONE, isStaffRole } from './term';
+import { Panel, Stat, AsciiBar, TermLoading, Badge, Dot, termBtn, termBtnGo, termBtnDanger, termInput, termCard, termLabel, termStrip, noSpinner, ROLE_TONE, isStaffRole, Busy } from './term';
 
 
 const TAB_MAP = {
@@ -276,7 +276,7 @@ export default function AdminPanel({ authUsername, userRole }) {
       const res = await fetch('/api/admin/db/size', { headers });
       const data = await res.json();
       if (!data.error) setDbSize(data);
-    } catch(e) {}
+    } catch { /* ignore */ }
     setDbSizeLoading(false);
   }, []);
 
@@ -637,7 +637,7 @@ export default function AdminPanel({ authUsername, userRole }) {
                           {isEditingEmail ? (
                             <div className="flex gap-2">
                               <input type="email" value={inlineEmailVal} onChange={e => { setInlineEmailVal(e.target.value); setInlineEmailStatus(''); }} onKeyDown={e => { if (e.key === 'Enter') saveInlineEmail(u.username); if (e.key === 'Escape') setEditingEmailFor(null); }} placeholder="email@example.com" autoFocus className={`${fieldBox} flex-1 focus:border-emerald-500/40 focus:outline-none`}/>
-                              <button onClick={() => saveInlineEmail(u.username)} disabled={inlineEmailStatus === 'Saving...'} className={`${termBtnGo} disabled:opacity-50`}>Send</button>
+                              <button onClick={() => saveInlineEmail(u.username)} disabled={inlineEmailStatus === 'Saving...'} className={`${termBtnGo} disabled:opacity-50`}>{inlineEmailStatus === 'Saving...' ? <Busy label="Sending" /> : 'Send'}</button>
                               <button onClick={() => setEditingEmailFor(null)} className={termBtn}>Cancel</button>
                             </div>
                           ) : (
@@ -669,7 +669,7 @@ export default function AdminPanel({ authUsername, userRole }) {
                                 : protectedTag}
                             </div>
                           )}
-                          {inlineEmailStatus && isEditingEmail && <p className={`text-xs mt-1.5 ${inlineEmailStatus.startsWith('Error') ? 'text-red-400' : 'text-zinc-400'}`}>{inlineEmailStatus}</p>}
+                          {inlineEmailStatus && inlineEmailStatus !== 'Saving...' && isEditingEmail && <p className={`text-xs mt-1.5 ${inlineEmailStatus.startsWith('Error') ? 'text-red-400' : 'text-zinc-400'}`}>{inlineEmailStatus}</p>}
                         </div>
 
                         {/* Password field */}
@@ -686,10 +686,10 @@ export default function AdminPanel({ authUsername, userRole }) {
                                       : <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>}
                                   </button>
                                 </div>
-                                <button onClick={() => setPasswordInline(u.username)} disabled={inlinePasswordStatus === 'Saving...'} className={`${termBtnGo} disabled:opacity-50`}>Set</button>
+                                <button onClick={() => setPasswordInline(u.username)} disabled={inlinePasswordStatus === 'Saving...'} className={`${termBtnGo} disabled:opacity-50`}>{inlinePasswordStatus === 'Saving...' ? <Busy label="Setting" /> : 'Set'}</button>
                                 <button onClick={() => { setSettingPasswordFor(null); setInlinePasswordVal(''); setInlinePasswordStatus(''); }} className={termBtn}>Cancel</button>
                               </div>
-                              {inlinePasswordStatus && <p className={`text-xs ${inlinePasswordStatus.startsWith('Error') ? 'text-red-400' : 'text-zinc-400'}`}>{inlinePasswordStatus}</p>}
+                              {inlinePasswordStatus && inlinePasswordStatus !== 'Saving...' && <p className={`text-xs ${inlinePasswordStatus.startsWith('Error') ? 'text-red-400' : 'text-zinc-400'}`}>{inlinePasswordStatus}</p>}
                             </div>
                           ) : (
                             <div className="flex items-center gap-2">
@@ -699,7 +699,7 @@ export default function AdminPanel({ authUsername, userRole }) {
                               {canResetPassword ? (<>
                                 <button onClick={() => { setSettingPasswordFor(u.username); setInlinePasswordVal(''); setInlinePasswordStatus(''); setShowInlinePassword(false); }} className={termBtnGo}>Set Password</button>
                                 <button onClick={() => sendResetLinkInline(u.username)} disabled={!u.email || resetStatus === 'sending' || resetStatus === 'sent'} className={`${termBtn} disabled:opacity-40`} title={!u.email ? 'No email on file' : ''}>
-                                  {resetStatus === 'sending' ? 'Sending…' : resetStatus === 'sent' ? 'Sent' : resetStatus === 'error' ? 'Error' : 'Send Reset Link'}
+                                  {resetStatus === 'sending' ? <Busy label="Sending" /> : resetStatus === 'sent' ? 'Sent' : resetStatus === 'error' ? 'Error' : 'Send Reset Link'}
                                 </button>
                               </>) : protectedTag}
                             </div>

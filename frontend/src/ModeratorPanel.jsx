@@ -41,7 +41,7 @@ function InfoRow({ title, desc, children }) {
   );
 }
 
-export default function ModeratorPanel({ authUsername, userRole }) {
+export default function ModeratorPanel({ authUsername }) {
   const [tab, setTab] = useState('overview');
   const [users, setUsers] = useState(() => apiCache.get('/api/users') || []);
   const [announcements, setAnnouncements] = useState(() => apiCache.get('/api/announcements') || []);
@@ -69,7 +69,7 @@ export default function ModeratorPanel({ authUsername, userRole }) {
       apiCache.set('/api/announcements', annRes);
       setUsers(filtered);
       setAnnouncements(annRes);
-    } catch(e) {}
+    } catch { /* ignore */ }
     setLoading(false);
   }, []);
 
