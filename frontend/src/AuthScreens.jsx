@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react';
-import { TermLoading } from './term';
+import { TermLoading, BrandTile } from './term';
 
 // Pieces of the logged-out screens that are also shown elsewhere (the admin panel previews them).
 
+// The card behind every logged-out screen (sign in, create account, password reset, email verification…).
+// The V logo sits at the top of each one.
 export function AuthCard({ center = false, children }) {
   return (
     <div data-ascii-quiet className="relative w-full rounded-xl border border-zinc-800/90 bg-zinc-950/70 backdrop-blur-md shadow-2xl shadow-black/60 overflow-hidden">
@@ -12,7 +14,10 @@ export function AuthCard({ center = false, children }) {
           Verumen
         </span>
       </div>
-      <div className={`px-5 py-7 sm:py-5 ${center ? 'text-center' : ''}`}>{children}</div>
+      <div className={`px-5 py-7 sm:py-5 ${center ? 'text-center' : ''}`}>
+        <BrandTile className="mx-auto mb-3 w-12 h-12 rounded-xl text-2xl" />
+        {children}
+      </div>
     </div>
   );
 }
