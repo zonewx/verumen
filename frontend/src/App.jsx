@@ -157,6 +157,8 @@ export default function App() {
   }, [authStatus, emailVerifyToken]);
   const [authForm, setAuthForm] = useState({ username: '', email: '', password: '', confirmPassword: '', newPassword: '' });
   const [authError, setAuthError] = useState('');
+  // Sign-in / create-account fields that are missing or invalid get a red outline instead of a message
+  const [fieldErrors, setFieldErrors] = useState({});
   const [authLoading, setAuthLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -304,14 +306,30 @@ export default function App() {
   }, []);
 
   const handleAuth = async () => {
-    setAuthError(''); setAuthLoading(true);
+    setAuthError('');
+    // Check every field first and outline the ones that are wrong (same rules as the server)
+    const bad = {};
+    if (authMode === 'signup') {
+      if (!/^[a-zA-Z0-9_]{3,20}$/.test(authForm.username.trim())) bad.username = true;
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(authForm.email.trim())) bad.email = true;
+      if (authForm.password.length < 6) bad.password = true;
+      if (!authForm.confirmPassword || authForm.confirmPassword !== authForm.password) bad.confirmPassword = true;
+    } else {
+      if (!authForm.username.trim()) bad.username = true;
+      if (!authForm.password) bad.password = true;
+    }
+    setFieldErrors(bad);
+    if (Object.keys(bad).length) return;
+    setAuthLoading(true);
     try {
       if (authMode === 'signup') {
-        if (authForm.password !== authForm.confirmPassword) { setAuthError('Passwords do not match.'); setAuthLoading(false); return; }
-        if (!authForm.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(authForm.email.trim())) { setAuthError('A valid email address is required.'); setAuthLoading(false); return; }
         const res = await fetch('/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: authForm.username, password: authForm.password, email: authForm.email.trim() }) });
         const data = await res.json();
-        if (!res.ok) { setAuthError(data.error); setAuthLoading(false); return; }
+        if (!res.ok) {
+          const msg = String(data.error || '');
+          setFieldErrors({ username: /username/i.test(msg), email: /email/i.test(msg), password: /password/i.test(msg) });
+          setAuthError(msg); setAuthLoading(false); return;
+        }
         setAuthMode('verify-pending');
       } else {
         const res = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: authForm.username, password: authForm.password }) });
@@ -632,8 +650,8 @@ export default function App() {
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-600 pointer-events-none">
                     <svg className="w-4 h-4" viewBox="0 0 16 16" fill="currentColor"><path d="M8 8a3 3 0 100-6 3 3 0 000 6zm-4.5 5c0-2 2-3.5 4.5-3.5s4.5 1.5 4.5 3.5H3.5z"/></svg>
                   </span>
-                  <input type="text" value={authForm.username} onChange={e=>setAuthForm(f=>({...f,username:e.target.value}))} onKeyDown={e=>e.key==='Enter'&&handleAuth()} autoFocus placeholder="Enter username"
-                    className="w-full pl-9 pr-4 py-2.5 rounded-lg border text-sm outline-none transition bg-zinc-900/70 border-zinc-800 text-white placeholder-zinc-600 focus:border-emerald-500/40 focus:ring-2 focus:ring-emerald-500/10"/>
+                  <input type="text" value={authForm.username} aria-invalid={!!fieldErrors.username} onChange={e=>{setAuthForm(f=>({...f,username:e.target.value}));setFieldErrors(fe=>({...fe,username:false}));}} onKeyDown={e=>e.key==='Enter'&&handleAuth()} autoFocus placeholder="Enter username"
+                    className={`w-full pl-9 pr-4 py-2.5 rounded-lg border text-sm outline-none transition bg-zinc-900/70 text-white placeholder-zinc-600 focus:ring-2 ${fieldErrors.username ? "border-red-500/60 focus:border-red-500/70 focus:ring-red-500/10" : "border-zinc-800 focus:border-emerald-500/40 focus:ring-emerald-500/10"}`}/>
                 </div>
               </div>
               {/* Email (signup only) */}
@@ -643,8 +661,8 @@ export default function App() {
                     <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-600 pointer-events-none">
                       <svg className="w-4 h-4" viewBox="0 0 16 16" fill="currentColor"><path d="M0 4a2 2 0 012-2h12a2 2 0 012 2v8a2 2 0 01-2 2H2a2 2 0 01-2-2V4zm2-1a1 1 0 00-1 1v.217l7 4.2 7-4.2V4a1 1 0 00-1-1H2zm13 2.383l-4.758 2.855L15 11.114V5.383zm-.034 6.878L9.271 8.82 8 9.583 6.728 8.82l-5.694 3.44A1 1 0 002 13h12a1 1 0 00.966-.739zM1 11.114l4.758-2.876L1 5.383v5.731z"/></svg>
                     </span>
-                    <input type="email" value={authForm.email} onChange={e=>setAuthForm(f=>({...f,email:e.target.value}))} onKeyDown={e=>e.key==='Enter'&&handleAuth()} placeholder="Enter email address"
-                      className="w-full pl-9 pr-4 py-2.5 rounded-lg border text-sm outline-none transition bg-zinc-900/70 border-zinc-800 text-white placeholder-zinc-600 focus:border-emerald-500/40 focus:ring-2 focus:ring-emerald-500/10"/>
+                    <input type="email" value={authForm.email} aria-invalid={!!fieldErrors.email} onChange={e=>{setAuthForm(f=>({...f,email:e.target.value}));setFieldErrors(fe=>({...fe,email:false}));}} onKeyDown={e=>e.key==='Enter'&&handleAuth()} placeholder="Enter email address"
+                      className={`w-full pl-9 pr-4 py-2.5 rounded-lg border text-sm outline-none transition bg-zinc-900/70 text-white placeholder-zinc-600 focus:ring-2 ${fieldErrors.email ? "border-red-500/60 focus:border-red-500/70 focus:ring-red-500/10" : "border-zinc-800 focus:border-emerald-500/40 focus:ring-emerald-500/10"}`}/>
                   </div>
                 </div>
               )}
@@ -654,8 +672,8 @@ export default function App() {
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-600 pointer-events-none">
                     <svg className="w-4 h-4" viewBox="0 0 16 16" fill="currentColor"><path d="M11 7V5a3 3 0 00-6 0v2H4a1 1 0 00-1 1v5a1 1 0 001 1h8a1 1 0 001-1V8a1 1 0 00-1-1h-1zM6 5a2 2 0 014 0v2H6V5zm2 6a1 1 0 110-2 1 1 0 010 2z"/></svg>
                   </span>
-                  <input type={showPassword?'text':'password'} value={authForm.password} onChange={e=>setAuthForm(f=>({...f,password:e.target.value}))} onKeyDown={e=>e.key==='Enter'&&handleAuth()} placeholder="Enter password"
-                    className="w-full pl-9 pr-10 py-2.5 rounded-lg border text-sm outline-none transition bg-zinc-900/70 border-zinc-800 text-white placeholder-zinc-600 focus:border-emerald-500/40 focus:ring-2 focus:ring-emerald-500/10"/>
+                  <input type={showPassword?'text':'password'} value={authForm.password} aria-invalid={!!fieldErrors.password} onChange={e=>{setAuthForm(f=>({...f,password:e.target.value}));setFieldErrors(fe=>({...fe,password:false}));}} onKeyDown={e=>e.key==='Enter'&&handleAuth()} placeholder="Enter password"
+                    className={`w-full pl-9 pr-10 py-2.5 rounded-lg border text-sm outline-none transition bg-zinc-900/70 text-white placeholder-zinc-600 focus:ring-2 ${fieldErrors.password ? "border-red-500/60 focus:border-red-500/70 focus:ring-red-500/10" : "border-zinc-800 focus:border-emerald-500/40 focus:ring-emerald-500/10"}`}/>
                   <button type="button" onClick={()=>setShowPassword(s=>!s)} className={`absolute right-3 top-1/2 -translate-y-1/2 transition ${showPassword?'text-zinc-300':'text-zinc-500 hover:text-zinc-300'}`}>
                     {showPassword
                       ? <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
@@ -670,8 +688,8 @@ export default function App() {
                     <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-600 pointer-events-none">
                       <svg className="w-4 h-4" viewBox="0 0 16 16" fill="currentColor"><path d="M11 7V5a3 3 0 00-6 0v2H4a1 1 0 00-1 1v5a1 1 0 001 1h8a1 1 0 001-1V8a1 1 0 00-1-1h-1zM6 5a2 2 0 014 0v2H6V5zm2 6a1 1 0 110-2 1 1 0 010 2z"/></svg>
                     </span>
-                    <input type={showConfirmPassword?'text':'password'} value={authForm.confirmPassword} onChange={e=>setAuthForm(f=>({...f,confirmPassword:e.target.value}))} onKeyDown={e=>e.key==='Enter'&&handleAuth()} placeholder="Confirm password"
-                      className="w-full pl-9 pr-10 py-2.5 rounded-lg border text-sm outline-none transition bg-zinc-900/70 border-zinc-800 text-white placeholder-zinc-600 focus:border-emerald-500/40 focus:ring-2 focus:ring-emerald-500/10"/>
+                    <input type={showConfirmPassword?'text':'password'} value={authForm.confirmPassword} aria-invalid={!!fieldErrors.confirmPassword} onChange={e=>{setAuthForm(f=>({...f,confirmPassword:e.target.value}));setFieldErrors(fe=>({...fe,confirmPassword:false}));}} onKeyDown={e=>e.key==='Enter'&&handleAuth()} placeholder="Confirm password"
+                      className={`w-full pl-9 pr-10 py-2.5 rounded-lg border text-sm outline-none transition bg-zinc-900/70 text-white placeholder-zinc-600 focus:ring-2 ${fieldErrors.confirmPassword ? "border-red-500/60 focus:border-red-500/70 focus:ring-red-500/10" : "border-zinc-800 focus:border-emerald-500/40 focus:ring-emerald-500/10"}`}/>
                     <button type="button" onClick={()=>setShowConfirmPassword(s=>!s)} className={`absolute right-3 top-1/2 -translate-y-1/2 transition ${showConfirmPassword?'text-zinc-300':'text-zinc-500 hover:text-zinc-300'}`}>
                       {showConfirmPassword
                         ? <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
@@ -688,11 +706,11 @@ export default function App() {
                 {authStatus==='logged-out' && allowRegistration === true && isSignup && (
                   <div className="flex flex-col items-center gap-1">
                     <span className="text-sm text-zinc-400">Already have an account?</span>
-                    <button onClick={()=>{setAuthMode('login');setAuthError('');setAuthForm({username:'',email:'',password:'',confirmPassword:'',newPassword:''});}} className="text-sm font-semibold text-zinc-400 hover:text-zinc-200 transition">Sign in</button>
+                    <button onClick={()=>{setAuthMode('login');setAuthError('');setAuthForm({username:'',email:'',password:'',confirmPassword:'',newPassword:''});setFieldErrors({});}} className="text-sm font-semibold text-zinc-400 hover:text-zinc-200 transition">Sign in</button>
                   </div>
                 )}
                 {!siteLock.locked && authStatus==='logged-out' && allowRegistration === true && !isSignup && (
-                  <button onClick={()=>{setAuthMode('signup');setAuthError('');setAuthForm({username:'',email:'',password:'',confirmPassword:'',newPassword:''});}} className="text-sm font-semibold text-center text-zinc-400 hover:text-zinc-200 transition">Create an account</button>
+                  <button onClick={()=>{setAuthMode('signup');setAuthError('');setAuthForm({username:'',email:'',password:'',confirmPassword:'',newPassword:''});setFieldErrors({});}} className="text-sm font-semibold text-center text-zinc-400 hover:text-zinc-200 transition">Create an account</button>
                 )}
                 {!siteLock.locked && authStatus==='logged-out' && allowRegistration === false && authMode==='login' && <p className="text-xs text-center text-zinc-400">Registration is currently closed.</p>}
                 {!isSignup && !siteLock.locked && <button onClick={()=>{setAuthMode('forgot-password');setAuthError('');setAuthForm(f=>({...f,email:''}));}} className="text-xs font-semibold text-center text-zinc-400 hover:text-zinc-200 transition">Forgot password?</button>}
