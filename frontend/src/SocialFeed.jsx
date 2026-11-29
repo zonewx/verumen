@@ -9,7 +9,9 @@ import { flash } from './flash';
 import { termBtn, termBtnGo, termBtnDanger, termInput, termCard, Dot, TermLoading, AsciiLoader } from './term';
 
 // Terminal design: posts are dark translucent cards with mono meta text
-const postCard = `${termCard} p-4 transition-colors hover:border-zinc-700`;
+// relative + raised while its options menu is open: each card is its own stacking context (backdrop blur), so the
+// menu would otherwise slide under the next post
+const postCard = `${termCard} relative has-[[data-menu-open]]:z-30 p-4 transition-colors hover:border-zinc-700`;
 const monoMeta = 'font-mono text-[11px] text-zinc-500';
 // Post content starts under the username, to the right of the avatar (avatar 32px + 10px gap)
 const postBody = 'pl-10.5';
@@ -191,7 +193,7 @@ function PostHeader({ item, onDelete, onEdit, isOwn }) {
               </svg>
             </button>
             {menuOpen && (
-              <div className="absolute right-0 top-full mt-1 z-20 bg-zinc-950 border border-zinc-800 rounded-lg shadow-2xl shadow-black/60 overflow-hidden min-w-[110px]">
+              <div data-menu-open className="absolute right-0 top-full mt-1 z-20 bg-zinc-950 border border-zinc-800 rounded-lg shadow-2xl shadow-black/60 overflow-hidden min-w-[110px]">
                 {onEdit && (
                   <button onClick={() => { setMenuOpen(false); onEdit(); }} className="w-full flex items-center gap-2 px-3 py-1.5 font-mono text-[11px] text-zinc-300 hover:bg-zinc-900 hover:text-white transition text-left border-b border-zinc-800/70">
                     Edit
