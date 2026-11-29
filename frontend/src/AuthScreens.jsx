@@ -28,7 +28,7 @@ export function EmailVerifyView({ token, onDone, preview = null }) {
       .catch(() => { setStatus('error'); setError('Connection error.'); });
   }, []);
   if (status === 'loading') return (
-    <TermLoading label="verifying your email" className="py-6" />
+    <TermLoading label="Verifying your email" className="py-6" />
   );
   const ok = status === 'success';
   return (

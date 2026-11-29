@@ -39,7 +39,7 @@ export default function DevShutdown() {
   };
 
   if (loadError) return <Panel title="Emergency shutdown"><p className="font-mono text-xs text-red-400">{loadError}</p></Panel>;
-  if (!state) return <Panel title="Emergency shutdown" flush><TermLoading label="loading lockdown state" className="py-12" /></Panel>;
+  if (!state) return <Panel title="Emergency shutdown" flush><TermLoading label="Loading lockdown state" className="py-12" /></Panel>;
 
   const canLock = password && confirm.trim().toUpperCase() === CONFIRM_WORD && !busy;
   const canUnlock = password && !busy;

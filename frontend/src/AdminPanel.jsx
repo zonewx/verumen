@@ -453,7 +453,7 @@ export default function AdminPanel({ authUsername, userRole }) {
 
 
         {loading && tab === 'overview' ? (
-          <TermLoading label="loading admin data" className="py-20" />
+          <TermLoading label="Loading admin data" className="py-20" />
         ) : !stats && tab === 'overview' ? (
           <div className="flex flex-col items-center justify-center py-20 gap-3 font-mono text-xs text-zinc-500">
             <p>failed to load stats</p>

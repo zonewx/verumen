@@ -170,7 +170,7 @@ function SteamScreenshotEmbed({ url }) {
   return (
     <a href={url} target="_blank" rel="noreferrer" className="block mt-2 rounded-lg overflow-hidden group border border-zinc-800">
       {loading && (
-        <TermLoading label="loading preview" className="p-3 bg-zinc-900/60" />
+        <TermLoading label="Loading preview" className="p-3 bg-zinc-900/60" />
       )}
       {!loading && preview && (
         <div className="relative">
@@ -923,10 +923,10 @@ const [inventory, setInventory] = useState(() => apiCache.get('/api/cs/inventory
                 );
               })()}
               {steamLoading && (
-                <div className={termCard}><TermLoading label="fetching your steam inventory" className="py-12" /></div>
+                <div className={termCard}><TermLoading label="Fetching your Steam inventory" className="py-12" /></div>
               )}
               {!steamInventory && !steamLoading && !steamError && settings.steam_id && (
-                <div className={termCard}><TermLoading label="loading your steam inventory" className="py-12" /></div>
+                <div className={termCard}><TermLoading label="Loading your Steam inventory" className="py-12" /></div>
               )}
             </div>
           )}
@@ -1068,7 +1068,7 @@ const [inventory, setInventory] = useState(() => apiCache.get('/api/cs/inventory
                                   </div>
                                   <div>
                                   {modalInvLoading ? (
-                                    <TermLoading label="loading inventory" className="py-12" />
+                                    <TermLoading label="Loading inventory" className="py-12" />
                                   ) : modalInventory === null ? (
                                     <div className="text-center py-8">
                                       <button onClick={loadModalInventory} className={termBtn}>Load inventory</button>
@@ -1327,7 +1327,7 @@ const [inventory, setInventory] = useState(() => apiCache.get('/api/cs/inventory
                               {/* Inventory grid */}
                               <SearchBox value={editInvSearch} onChange={setEditInvSearch} placeholder="search your inventory…" />
                               {modalInvLoading ? (
-                                <TermLoading label="loading inventory" className="py-12" />
+                                <TermLoading label="Loading inventory" className="py-12" />
                               ) : modalInventory === null ? (
                                 <div className="text-center py-8">
                                   <button onClick={loadModalInventory} className={termBtn}>Load inventory</button>

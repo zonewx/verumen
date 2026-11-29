@@ -78,7 +78,7 @@ export default function FriendsPage() {
       <div className="max-w-3xl mx-auto px-6 py-8 flex flex-col gap-4">
 
         {loading ? (
-          <TermLoading label="loading friends" className="py-24" />
+          <TermLoading label="Loading friends" className="py-24" />
         ) : (
           <>
             {/* Incoming requests */}

@@ -265,7 +265,7 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
   if (!profile) {
     return (
       <div className="flex-1 flex items-center justify-center">
-        <TermLoading label="loading profile" className="py-24" />
+        <TermLoading label="Loading profile" className="py-24" />
       </div>
     );
   }
@@ -441,7 +441,7 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
             {/* Recent Activity Tab */}
             {activeTab === 'activity' && (
               loadingActivity ? (
-                <div className={termCard}><TermLoading label="loading activity" className="py-12" /></div>
+                <div className={termCard}><TermLoading label="Loading activity" className="py-12" /></div>
               ) : userActivity.length > 0 ? (
                 <div className="flex flex-col gap-3">
                   {userActivity.map(activity => (
@@ -459,7 +459,7 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
                 {!profile.publicCsTrades && !isOwnProfile ? (
                   <p className="text-center py-12 font-mono text-xs text-zinc-500">holdings are private</p>
                 ) : loadingCsTrades ? (
-                  <TermLoading label="loading holdings" className="py-12" />
+                  <TermLoading label="Loading holdings" className="py-12" />
                 ) : (() => {
                   // Owners see hidden items in place (dimmed); everyone else never receives them
                   const rows = (csTrades || []).filter(t => !t.sold && (isOwnProfile || !t.hiddenFromProfile));
@@ -545,7 +545,7 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
             {/* Friends Card */}
             <Panel title="Friends" right={friends.length > 0 ? String(friends.length) : null} flush>
               {loadingFriends ? (
-                <TermLoading label="loading" className="py-8" />
+                <TermLoading label="Loading" className="py-8" />
               ) : friends.length > 0 ? (
                 <div className="flex flex-col divide-y divide-zinc-800/70">
                   {friends.map(friend => (

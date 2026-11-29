@@ -16,7 +16,7 @@ export default function DevLoaders() {
 
         <div className="grid sm:grid-cols-2 gap-4">
           <Example title="Page / panel loading" note="TermLoading: feed, profile, holdings, admin…">
-            <TermLoading label="loading feed" className="py-2" />
+            <TermLoading label="Loading feed" className="py-2" />
           </Example>
 
           <Example title="App start / auth check" note="full-screen loader, 7 cells">
