@@ -25,7 +25,7 @@ export function Dot({ className = 'bg-emerald-500 shadow-[0_0_6px_rgba(16,185,12
 // as the browser-tab icon (asciiFavicon.js): every few seconds it flicks through ASCII characters, brighter, and
 // settles back on the V. Paused while the tab is hidden; a still V with prefers-reduced-motion.
 const TILE_GLYPHS = '@#%*+=-:.';
-const TILE_FRAMES = 9, TILE_FRAME_MS = 70, TILE_IDLE_MS = 4000; // rests 4 s between scrambles (the tab icon uses 1 s)
+const TILE_FRAMES = 9, TILE_FRAME_MS = 70, TILE_IDLE_MS = 30000; // rests 30 s between scrambles (the tab icon uses 1 s)
 function useTileScramble(enabled) {
   const [ch, setCh] = useState(null); // null = resting on the V
   useEffect(() => {
