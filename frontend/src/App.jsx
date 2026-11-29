@@ -346,6 +346,20 @@ export default function App() {
     setAuthLoading(false);
   };
 
+  // "Create an account": ask the server first, so a link left over from before registration was closed never
+  // opens the sign-up form (not even for a moment). Closed → the link is swapped for the "closed" notice instead.
+  const openSignup = async () => {
+    let open = true;
+    try {
+      const d = await fetch('/api/auth/status', { cache: 'no-store' }).then(r => r.json());
+      open = d.allowRegistration !== false && !d.reachedLimit;
+    } catch { /* offline: let the server refuse the sign-up itself */ }
+    setAllowRegistration(open); localStorage.setItem('verumen_allowRegistration', String(open));
+    if (!open) return;
+    setAuthMode('signup'); setAuthError(''); setFieldErrors({});
+    setAuthForm({ username: '', email: '', password: '', confirmPassword: '', newPassword: '' });
+  };
+
   const handleForgotPassword = async () => {
     setAuthError('');
     const email = (authForm.email || '').trim();
@@ -716,7 +730,7 @@ export default function App() {
                   </div>
                 )}
                 {!siteLock.locked && authStatus==='logged-out' && allowRegistration === true && !isSignup && (
-                  <button onClick={()=>{setAuthMode('signup');setAuthError('');setAuthForm({username:'',email:'',password:'',confirmPassword:'',newPassword:''});setFieldErrors({});}} className="text-sm font-semibold text-center text-zinc-400 hover:text-zinc-200 transition">Create an account</button>
+                  <button onClick={openSignup} className="text-sm font-semibold text-center text-zinc-400 hover:text-zinc-200 transition">Create an account</button>
                 )}
                 {!siteLock.locked && authStatus==='logged-out' && allowRegistration === false && authMode==='login' && <p className="text-xs text-center text-zinc-400">Registration is currently closed.</p>}
                 {!isSignup && !siteLock.locked && <button onClick={()=>{setAuthMode('forgot-password');setAuthError('');setFieldErrors({});setAuthForm(f=>({...f,email:''}));}} className="text-xs font-semibold text-center text-zinc-400 hover:text-zinc-200 transition">Forgot password?</button>}
