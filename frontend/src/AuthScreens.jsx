@@ -5,7 +5,7 @@ import { TermLoading, BrandTile } from './term';
 
 // The card behind every logged-out screen (sign in, create account, password reset, email verification…).
 // The V logo sits at the top of each one. Every version is the same size: the body's min-height is the height
-// of the tallest one (create account) and shorter content is centred vertically in it. Measured in rem, so it
+// of the tallest one (create account); forms start under the logo with their links at the bottom, status screens are centred. Measured in rem, so it
 // scales with the root font size like everything else (mobile has more vertical padding, hence the larger value).
 export function AuthCard({ center = false, children }) {
   return (
@@ -16,9 +16,11 @@ export function AuthCard({ center = false, children }) {
           Verumen
         </span>
       </div>
-      <div className={`flex flex-col justify-center min-h-[29.75rem] sm:min-h-[28.75rem] px-5 py-7 sm:py-5 ${center ? 'text-center' : ''}`}>
-        <BrandTile className="mx-auto mb-3 w-12 h-12 rounded-xl text-2xl" />
-        {children}
+      <div className={`flex flex-col min-h-[30.25rem] sm:min-h-[30rem] px-5 pt-7 pb-7 sm:pb-6 ${center ? 'text-center' : ''}`}>
+        {/* Logo pinned near the top. Forms run down from under it (a footer with mt-auto sits at the bottom);
+            status screens (center) are centred in the space below it. */}
+        <BrandTile className="mx-auto shrink-0 w-12 h-12 rounded-xl text-2xl" />
+        <div className={`flex-1 flex flex-col pt-4 ${center ? 'justify-center pb-4' : ''}`}>{children}</div>
       </div>
     </div>
   );

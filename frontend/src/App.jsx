@@ -491,7 +491,7 @@ export default function App() {
           <AuthCard>
             <h1 className="mb-4 text-center text-base font-semibold text-white tracking-tight">Forgot password?</h1>
             {authError && <div role="alert" className="flex items-start gap-2 text-left rounded-lg border border-red-500/25 bg-red-500/[0.07] px-3 py-2.5 mb-4 text-xs leading-relaxed text-red-300"><span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-red-400 shrink-0" /><span>{authError}</span></div>}
-            <div className="flex flex-col gap-3">
+            <div className="flex-1 flex flex-col gap-3">
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-600 pointer-events-none">
                   <svg className="w-4 h-4" viewBox="0 0 16 16" fill="currentColor"><path d="M0 4a2 2 0 012-2h12a2 2 0 012 2v8a2 2 0 01-2 2H2a2 2 0 01-2-2V4zm2-1a1 1 0 00-1 1v.217l7 4.2 7-4.2V4a1 1 0 00-1-1H2zm13 2.383l-4.758 2.855L15 11.114V5.383zm-.034 6.878L9.271 8.82 8 9.583 6.728 8.82l-5.694 3.44A1 1 0 002 13h12a1 1 0 00.966-.739zM1 11.114l4.758-2.876L1 5.383v5.731z"/></svg>
@@ -502,7 +502,7 @@ export default function App() {
               <button onClick={handleForgotPassword} disabled={authLoading} className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg transition text-sm">
                 {authLoading ? <span className="flex items-center justify-center gap-2">Sending<AsciiLoader cells={3} className="text-white" /></span> : 'Send Reset Link'}
               </button>
-              <button onClick={()=>{setAuthMode('login');setAuthError('');}} className="text-sm text-center text-zinc-400 hover:text-zinc-200 transition">Back to sign in</button>
+              <button onClick={()=>{setAuthMode('login');setAuthError('');}} className="mt-auto text-sm text-center text-zinc-400 hover:text-zinc-200 transition">Back to sign in</button>
             </div>
           </AuthCard>
           <p className="mt-4 px-2.5 py-0.5 rounded-md bg-zinc-950/80 backdrop-blur-sm font-mono text-[10px] tracking-[0.2em] text-zinc-400">© {new Date().getFullYear()}</p>
@@ -613,7 +613,7 @@ export default function App() {
             {authError && (
               <div role="alert" className="flex items-start gap-2 text-left rounded-lg border border-red-500/25 bg-red-500/[0.07] px-3 py-2.5 mb-4 text-xs leading-relaxed text-red-300"><span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-red-400 shrink-0" /><span>{authError}</span></div>
             )}
-            <div className="flex flex-col gap-3">
+            <div className="flex-1 flex flex-col gap-3">
               {/* Username */}
               <div>
                 <div className="relative">
@@ -672,7 +672,7 @@ export default function App() {
                 className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg transition text-sm mt-1">
                 {authLoading?<span className="flex items-center justify-center gap-2">{isSignup ? 'Creating account' : 'Signing in'}<AsciiLoader cells={3} className="text-white" /></span>:isSignup?'Create Account':'Sign In'}
               </button>
-              <div className="flex flex-col items-center gap-1">
+              <div className="mt-auto flex flex-col items-center gap-1">
                 {authStatus==='logged-out' && allowRegistration === true && isSignup && (
                   <div className="flex flex-col items-center gap-1">
                     <span className="text-sm text-zinc-400">Already have an account?</span>
