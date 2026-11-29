@@ -92,7 +92,7 @@ export default function ModLog() {
           {entries ? `${rows.length}${q ? ` of ${entries.length}` : ''} entr${rows.length === 1 ? 'y' : 'ies'}` : ''}
         </p>
         <button onClick={refresh} disabled={loading} className={`${termBtn} ml-auto`}>
-          {loading ? <AsciiLoader cells={3} /> : <IconRefresh size={11} />}Refresh
+          {!loading && <IconRefresh size={11} />}Refresh{loading && <AsciiLoader cells={3} />}
         </button>
       </div>
 

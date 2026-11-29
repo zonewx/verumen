@@ -25,14 +25,14 @@ export default function DevLoaders() {
 
           <Example title="Login buttons" note="Sign in · Create account · Send reset link">
             <button className="w-56 bg-emerald-600 text-white font-semibold py-2.5 rounded-lg text-sm">
-              <span className="flex items-center justify-center gap-2"><AsciiLoader cells={3} className="text-white" />Signing in…</span>
+              <span className="flex items-center justify-center gap-2">Signing in…<AsciiLoader cells={3} className="text-white" /></span>
             </button>
           </Example>
 
           <Example title="Small buttons" note="Refresh (feed, inventory, log)">
             <div className="flex gap-2">
-              <button className={`${termBtn} px-3 py-1.5`}><AsciiLoader cells={3} />Refresh</button>
-              <button className={`${termBtnGo} px-3 py-1.5`}><AsciiLoader cells={3} />Saving</button>
+              <button className={`${termBtn} px-3 py-1.5`}>Refresh<AsciiLoader cells={3} /></button>
+              <button className={`${termBtnGo} px-3 py-1.5`}>Saving<AsciiLoader cells={3} /></button>
             </div>
           </Example>
 
