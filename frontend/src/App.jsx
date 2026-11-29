@@ -329,9 +329,15 @@ export default function App() {
   };
 
   const handleForgotPassword = async () => {
-    setAuthError(''); setAuthLoading(true);
+    setAuthError('');
+    const email = (authForm.email || '').trim();
+    if (!email) { setAuthError('Enter your email address.'); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setAuthError('Enter a valid email address.'); return; }
+    setAuthLoading(true);
     try {
-      await fetch('/api/auth/forgot-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: authForm.email }) });
+      const res = await fetch('/api/auth/forgot-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) });
+      // The server answers "success" whether or not the address has an account; anything else is a real error
+      if (!res.ok) { const d = await res.json().catch(() => ({})); setAuthError(d.error || 'Something went wrong. Please try again.'); setAuthLoading(false); return; }
       setAuthMode('forgot-sent');
     } catch { setAuthError('Connection error.'); }
     setAuthLoading(false);
@@ -503,7 +509,7 @@ export default function App() {
                   className="w-full pl-9 pr-4 py-2.5 rounded-lg border text-sm outline-none transition bg-zinc-900/70 border-zinc-800 text-white placeholder-zinc-600 focus:border-emerald-500/40 focus:ring-2 focus:ring-emerald-500/10"/>
               </div>
               <button onClick={handleForgotPassword} disabled={authLoading} className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg transition text-sm">
-                {authLoading ? <span className="flex items-center justify-center gap-2">Sending<AsciiLoader cells={3} className="text-white" /></span> : 'Send Reset Link'}
+                {authLoading ? <span className="flex items-center justify-center gap-2">Sending<AsciiLoader cells={3} className="text-white" /></span> : 'Send reset link'}
               </button>
               <button onClick={()=>{setAuthMode('login');setAuthError('');}} className="text-sm text-center text-zinc-400 hover:text-zinc-200 transition">Back to sign in</button>
             </div>

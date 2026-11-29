@@ -725,8 +725,9 @@ app.post('/api/auth/change-email', requireUser, authRateLimit, async (req, res) 
 });
 
 app.post('/api/auth/forgot-password', authRateLimit, async (req, res) => {
-  const { email } = req.body;
-  if (!email) return res.status(400).json({ error: 'Email required.' });
+  const email = typeof req.body.email === 'string' ? req.body.email.trim() : '';
+  if (!email) return res.status(400).json({ error: 'Enter your email address.' });
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
   // At most 3 reset emails per address per hour, however many IPs ask. Over the limit we still
   // answer "success" so the response doesn't reveal whether the address has an account.
   if (hitLimit(`reset-email:${String(email).trim().toLowerCase()}`, 3, 60 * 60 * 1000)) {
