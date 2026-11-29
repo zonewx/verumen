@@ -4,10 +4,10 @@ import { TermLoading, BrandTile } from './term';
 // Pieces of the logged-out screens that are also shown elsewhere (the admin panel previews them).
 
 // The card behind every logged-out screen (sign in, create account, password reset, email verification…).
-// The V logo sits at the top of each one. Every version is the same size: the body's min-height is the height
-// of the tallest one (create account); forms start under the logo with their links at the bottom, status screens are centred. Measured in rem, so it
-// scales with the root font size like everything else (mobile has more vertical padding, hence the larger value).
-export function AuthCard({ center = false, children }) {
+// The V logo sits at the top of each one. Every version is the same size (the sign-in card's height, as a
+// min-height, with shorter content centred) except create account, which passes `fit` and takes its own,
+// taller height. In rem so it scales with the root font size; mobile has more vertical padding.
+export function AuthCard({ center = false, fit = false, children }) {
   return (
     <div data-ascii-quiet className="relative w-full rounded-xl border border-zinc-800/90 bg-zinc-950/70 backdrop-blur-md shadow-2xl shadow-black/60 overflow-hidden">
       <div className="flex items-center px-4 h-9 border-b border-zinc-800/90 font-mono text-[10px] uppercase tracking-[0.2em] select-none">
@@ -16,11 +16,9 @@ export function AuthCard({ center = false, children }) {
           Verumen
         </span>
       </div>
-      <div className={`flex flex-col min-h-[30.25rem] sm:min-h-[30rem] px-5 pt-7 pb-7 sm:pb-6 ${center ? 'text-center' : ''}`}>
-        {/* Logo pinned near the top. Forms run down from under it (a footer with mt-auto sits at the bottom);
-            status screens (center) are centred in the space below it. */}
-        <BrandTile className="mx-auto shrink-0 w-12 h-12 rounded-xl text-2xl" />
-        <div className={`flex-1 flex flex-col pt-4 ${center ? 'justify-center pb-4' : ''}`}>{children}</div>
+      <div className={`flex flex-col justify-center px-5 py-7 sm:py-5 ${fit ? '' : 'min-h-[22.5rem] sm:min-h-[21.5rem]'} ${center ? 'text-center' : ''}`}>
+        <BrandTile className="mx-auto mb-3 shrink-0 w-12 h-12 rounded-xl text-2xl" />
+        {children}
       </div>
     </div>
   );
