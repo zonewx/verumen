@@ -7,7 +7,7 @@ import DevShutdown from './DevShutdown';
 // section in the list on the left and lives at /developer/<key>. Add a tool by adding an entry to TOOLS.
 const TOOLS = [
   { key: 'loadinganimations', label: 'Loading animations', desc: 'The loading animation in every size and every place it is used.', Component: DevLoaders },
-  { key: 'emergencyshutdown', label: 'Emergency shutdown', desc: 'Lock the whole site in an emergency, and unlock it again.', Component: DevShutdown },
+  { key: 'emergencyshutdown', label: 'Emergency shutdown', desc: 'Lock the whole site in an emergency, and unlock it again.', Component: DevShutdown, danger: true },
 ];
 
 // Landing page: what's here, with a row per tool
@@ -21,7 +21,7 @@ function DevOverview() {
         {TOOLS.map(t => (
           <Link key={t.key} to={`/developer/${t.key}`} className="flex items-center justify-between gap-4 px-4 py-3 hover:bg-zinc-900/60 transition group">
             <span className="min-w-0">
-              <span className="block font-mono text-xs text-zinc-200 group-hover:text-white">{t.label}</span>
+              <span className={`block font-mono text-xs ${t.danger ? 'text-red-400 group-hover:text-red-300' : 'text-zinc-200 group-hover:text-white'}`}>{t.label}</span>
               <span className="block text-xs text-zinc-500 mt-0.5">{t.desc}</span>
             </span>
             <span className="font-mono text-[11px] text-zinc-600 group-hover:text-zinc-300 shrink-0">/developer/{t.key} →</span>
@@ -71,9 +71,13 @@ export default function DevTools({ userRole }) {
             <nav className="divide-y divide-zinc-800/70">
               {SECTIONS.map(t => {
                 const active = t.key === tool;
+                // Dangerous tools (Emergency shutdown) are red instead of emerald
+                const tone = t.danger
+                  ? (active ? 'bg-red-500/10 text-red-300 shadow-[inset_2px_0_0_rgba(239,68,68,0.8)]' : 'text-red-400 hover:bg-zinc-900/60 hover:text-red-300')
+                  : (active ? 'bg-emerald-500/10 text-emerald-200 shadow-[inset_2px_0_0_rgba(16,185,129,0.8)]' : 'text-zinc-300 hover:bg-zinc-900/60 hover:text-white');
                 return (
                   <Link key={t.key} to={`/developer/${t.key}`} aria-current={active ? 'page' : undefined}
-                    className={`flex items-center justify-between px-4 py-2 font-mono text-xs transition ${active ? 'bg-emerald-500/10 text-emerald-200 shadow-[inset_2px_0_0_rgba(16,185,129,0.8)]' : 'text-zinc-300 hover:bg-zinc-900/60 hover:text-white'}`}>
+                    className={`flex items-center justify-between px-4 py-2 font-mono text-xs transition ${tone}`}>
                     {t.label}
                   </Link>
                 );
