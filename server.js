@@ -444,6 +444,7 @@ async function requireAdmin(req, res, next) {
 
 // ── Auth routes ─────────────────────────────────────────────────────────────
 app.get('/api/auth/status', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store'); // registration / lock state must always be current
   const [{ count, error: countErr }, { data: settings }] = await Promise.all([
     db.from('profiles').select('*', { count: 'exact', head: true }),
     db.from('app_settings').select('key, value'),
@@ -561,6 +562,7 @@ app.post('/api/auth/refresh', async (req, res) => {
 
 // Single round-trip bootstrap: refresh session + fetch critical data in parallel
 app.get('/api/init', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   // Run app-status queries + session refresh in parallel
   const [statusResult, refreshResult] = await Promise.allSettled([
     Promise.all([

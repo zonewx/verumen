@@ -232,7 +232,7 @@ export default function App() {
 
   // ── Bootstrap: single round-trip auth + data fetch ───────────────────────
   useEffect(() => {
-    fetch('/api/init', { credentials: 'include' }).then(r => r.json()).then(d => {
+    fetch('/api/init', { credentials: 'include', cache: 'no-store' }).then(r => r.json()).then(d => {
       // Site locked (the server refuses /api/init for everyone but developers): go to sign-in. Without this the
       // refusal, which has no hasUsers field, was read as "no users yet" and opened the first-account sign-up.
       if (d.locked) { setAuthMode('login'); setAuthStatus('logged-out'); return; }
@@ -270,7 +270,7 @@ export default function App() {
     const handleVisibility = () => {
       if (document.visibilityState !== 'visible') return;
       if (getToken()) return;
-      fetch('/api/auth/status').then(r => r.json()).then(d => {
+      fetch('/api/auth/status', { cache: 'no-store' }).then(r => r.json()).then(d => {
         const val = d.allowRegistration !== false && !d.reachedLimit;
         setAllowRegistration(val); localStorage.setItem('verumen_allowRegistration', String(val));
         if (!val) setAuthMode(m => m === 'signup' ? 'login' : m);

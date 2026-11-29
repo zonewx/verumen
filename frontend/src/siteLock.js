@@ -11,9 +11,16 @@ const set = next => {
 };
 
 export function refreshSiteLock() {
-  return nativeFetch('/api/auth/status')
+  return nativeFetch('/api/auth/status', { cache: 'no-store' })
     .then(r => r.json())
-    .then(d => set({ locked: !!d.siteLocked, message: d.lockMessage || '' }))
+    .then(d => {
+      set({ locked: !!d.siteLocked, message: d.lockMessage || '' });
+      // The same answer says whether sign-ups are open. App listens for this, so the sign-in card shows or
+      // hides "Create an account" without a reload when an admin changes it (from any browser or device).
+      if (typeof d.allowRegistration === 'boolean') {
+        window.dispatchEvent(new CustomEvent('settings-changed', { detail: { allowRegistration: d.allowRegistration && !d.reachedLimit } }));
+      }
+    })
     .catch(() => {});
 }
 
@@ -34,7 +41,9 @@ window.fetch = async (...args) => {
   return res;
 };
 
-// Initial check, then every 30 s while the tab is visible (matches the server's own refresh interval)
+// Initial check, then every 30 s while the tab is visible (matches the server's own refresh interval), and
+// whenever the tab or window comes back into focus
 refreshSiteLock();
 setInterval(() => { if (document.visibilityState === 'visible') refreshSiteLock(); }, 30 * 1000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshSiteLock(); });
+window.addEventListener('focus', () => refreshSiteLock());
