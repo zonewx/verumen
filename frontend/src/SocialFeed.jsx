@@ -449,16 +449,22 @@ export default function SocialFeed({ authUsername, onViewProfile }) {
     return () => clearInterval(id);
   }, [fetchFriends]);
 
-  const searchUsers = async (q) => {
+  // Debounced server-side search; only the newest request may set results
+  const searchTimer = useRef(null);
+  const searchSeq = useRef(0);
+  const searchUsers = (q) => {
     setSearchQuery(q);
+    clearTimeout(searchTimer.current);
+    const seq = ++searchSeq.current;
     if (q.trim().length < 1) { setSearchResults([]); return; }
-    try {
-      const users = await fetch('/api/users', { headers: h }).then(r => r.json());
-      setSearchResults(users.filter(u =>
-        u.username !== authUsername &&
-        u.username.toLowerCase().includes(q.toLowerCase())
-      ));
-    } catch { /* ignore */ }
+    searchTimer.current = setTimeout(async () => {
+      try {
+        const users = await fetch(`/api/users?q=${encodeURIComponent(q.trim())}`, { headers: h }).then(r => r.json());
+        if (seq !== searchSeq.current || !Array.isArray(users)) return;
+        const lq = q.trim().toLowerCase();
+        setSearchResults(users.filter(u => u.username !== authUsername && u.username.toLowerCase().includes(lq)));
+      } catch { /* keep the previous results */ }
+    }, 250);
   };
 
   const sendRequest = async (username) => {

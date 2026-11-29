@@ -351,10 +351,13 @@ async function roleFromRequest(req) {
 }
 app.use(async (req, res, next) => {
   if (!_lockdown.locked) return next();
-  const isApi = req.path.startsWith('/api');
-  const isTradePage = req.path.startsWith('/trade/');
+  // Express matches routes case-insensitively ("/API/feed" reaches /api/feed), so the checks use a
+  // lower-cased path; otherwise changing the case of the URL would skip the lock
+  const p = req.path.toLowerCase();
+  const isApi = p.startsWith('/api');
+  const isTradePage = p.startsWith('/trade/');
   if (!isApi && !isTradePage) return next(); // the frontend app itself loads and shows the lock screen
-  if (isApi && LOCKDOWN_OPEN_PATHS.has(req.path)) return next();
+  if (isApi && LOCKDOWN_OPEN_PATHS.has(p)) return next();
   if (await roleFromRequest(req) === 'developer') return next();
   if (isTradePage) return res.status(503).send(buildTradePageHtml({ error: 'Verumen is temporarily unavailable' }));
   return res.status(503).json({ error: 'Verumen is temporarily unavailable. Please try again later.', locked: true, message: _lockdown.message || '' });
@@ -458,13 +461,14 @@ app.get('/api/auth/status', async (req, res) => {
 
 app.post('/api/auth/register', authRateLimit, async (req, res) => {
   const { username, password, country, email } = req.body;
-  if (!username || !password) return res.status(400).json({ error: 'Username and password required.' });
+  if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) return res.status(400).json({ error: 'Username and password required.' });
   const { data: regSetting } = await db.from('app_settings').select('value').eq('key', 'allowRegistration').single();
   if (regSetting && regSetting.value === 'false') return res.status(403).json({ error: 'Registration is currently disabled.' });
   if (!/^[a-zA-Z0-9_]{3,20}$/.test(username.trim())) return res.status(400).json({ error: 'Username must be 3-20 characters, letters/numbers/underscore only.' });
   if (username.trim().toLowerCase() === RESERVED_USERNAME) return res.status(400).json({ error: 'Username already taken.' });
   if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters.' });
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return res.status(400).json({ error: 'A valid email address is required.' });
+  if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return res.status(400).json({ error: 'A valid email address is required.' });
+  if (country !== undefined && country !== '' && !/^[a-z]{2}$/.test(country)) return res.status(400).json({ error: 'Invalid country code.' });
   const { data: existing } = await db.from('profiles').select('id').ilike('username', escapeLike(username.trim())).single();
   if (existing) return res.status(400).json({ error: 'Username already taken.' });
   const { data: existingEmail } = await db.from('profiles').select('id').ilike('email', escapeLike(email.trim())).single();
@@ -509,7 +513,7 @@ const REFRESH_COOKIE_OPTS = {
 
 app.post('/api/auth/login', authRateLimit, async (req, res) => {
   const { username, password } = req.body;
-  if (!username || !password) return res.status(400).json({ error: 'Username and password required.' });
+  if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) return res.status(400).json({ error: 'Username and password required.' });
   // Failed logins are counted per username+IP (tight) and per username across all IPs (looser).
   // A single source gets locked out after 10 misses without locking the real owner out; it
   // takes 50 misses from anywhere — i.e. a deliberate attack — before the account itself pauses.
@@ -530,6 +534,7 @@ app.post('/api/auth/login', authRateLimit, async (req, res) => {
   rateLimitMap.delete(pairKey);
   rateLimitMap.delete(userKey);
   const { data: profile } = await db.from('profiles').select('username, role, email, email_verified').eq('id', data.user.id).single();
+  if (!profile) return res.status(401).json({ error: 'Invalid username or password.' });
   if (profile.email && !profile.email_verified) {
     return res.status(403).json({ error: 'Please verify your email address before signing in. Check your inbox for the verification link.' });
   }
@@ -747,7 +752,7 @@ app.post('/api/auth/forgot-password', authRateLimit, async (req, res) => {
 
 app.post('/api/auth/reset-password', authRateLimit, async (req, res) => {
   const { token, password } = req.body;
-  if (!token || !password) return res.status(400).json({ error: 'Token and password required.' });
+  if (typeof token !== 'string' || typeof password !== 'string' || !token || !password) return res.status(400).json({ error: 'Token and password required.' });
   if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters.' });
   const { data: resetEntry } = await db.from('password_reset_tokens').select('*').eq('token', token).eq('used', false).single();
   if (!resetEntry || new Date(resetEntry.expires_at) < new Date()) {
@@ -767,10 +772,19 @@ app.post('/api/auth/reset-password', authRateLimit, async (req, res) => {
 });
 
 // ── Profile routes ──────────────────────────────────────────────────────────
+// Without ?q: every user (moderator panel). With ?q: up to 20 users whose username or bio contains it (search boxes).
 app.get('/api/users', requireUser, async (req, res) => {
-  const { data, error } = await db.from('profiles').select('username, role, bio, public_inventory, avatar_base64, created_at, steam_id');
+  const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 50) : '';
+  let query = db.from('profiles').select('username, role, bio, public_inventory, avatar_base64, created_at');
+  if (q) {
+    // Commas, brackets and * have meaning inside or(), so they're dropped from the term
+    const term = escapeLike(q.replace(/[,()"*]/g, ''));
+    if (!term) return res.json([]);
+    query = query.or(`username.ilike.*${term}*,bio.ilike.*${term}*`).order('username').limit(20);
+  }
+  const { data, error } = await query;
   if (error) return res.status(500).json({ error: error.message });
-  res.json(data.map(p => ({ username: p.username, role: p.role, bio: p.bio, publicInventory: p.public_inventory, steamId: p.public_inventory ? p.steam_id : null, steamLevel: p.public_inventory ? (p.steam_level || 0) : null, showcaseItems: p.public_inventory ? (p.showcase_items || []) : [], avatarBase64: p.avatar_base64 || null, createdAt: p.created_at })));
+  res.json(data.map(p => ({ username: p.username, role: p.role, bio: p.bio, publicInventory: p.public_inventory, avatarBase64: p.avatar_base64 || null, createdAt: p.created_at })));
 });
 
 app.get('/api/users/:username/profile', async (req, res) => {
@@ -787,13 +801,16 @@ app.get('/api/users/:username/profile', async (req, res) => {
 
 app.put('/api/users/:username/profile', requireUser, largeJson, async (req, res) => {
   if (req.username !== req.params.username) return res.status(403).json({ error: "Cannot edit another user's profile." });
-  const { bio, steamId, publicInventory, publicCsTrades, avatarBase64, showcaseItems, country, isPublic } = req.body;
+  const { bio, steamId, publicInventory, publicCsTrades, avatarBase64, country, isPublic } = req.body;
   const update = {};
-  if (bio !== undefined) { if (typeof bio === 'string' && bio.length > 500) return res.status(400).json({ error: 'Bio must be 500 characters or fewer.' }); update.bio = bio; }
-  if (country !== undefined) { if (!/^[a-z]{2}$/.test(country)) return res.status(400).json({ error: 'Invalid country code.' }); update.country = country; }
-  if (steamId !== undefined) { update.steam_id = steamId; if (steamId !== (await db.from('profiles').select('steam_id').eq('id', req.user.id).single()).data?.steam_id) update.steam_verified = false; }
-  if (publicInventory !== undefined) update.public_inventory = publicInventory;
-  if (publicCsTrades !== undefined) update.public_cs_trades = publicCsTrades;
+  if (bio !== undefined && typeof bio !== 'string') return res.status(400).json({ error: 'Invalid bio.' });
+  if (steamId !== undefined && typeof steamId !== 'string') return res.status(400).json({ error: 'Invalid Steam ID.' });
+  if (avatarBase64 !== undefined && avatarBase64 !== null && typeof avatarBase64 !== 'string') return res.status(400).json({ error: 'Invalid image.' });
+  if (bio !== undefined) { if (bio.length > 500) return res.status(400).json({ error: 'Bio must be 500 characters or fewer.' }); update.bio = bio; }
+  if (country !== undefined) { if (typeof country !== 'string' || !/^[a-z]{2}$/.test(country)) return res.status(400).json({ error: 'Invalid country code.' }); update.country = country; }
+  if (steamId !== undefined) { if (steamId.length > 64) return res.status(400).json({ error: 'Invalid Steam ID.' }); update.steam_id = steamId; if (steamId !== (await db.from('profiles').select('steam_id').eq('id', req.user.id).single()).data?.steam_id) update.steam_verified = false; }
+  if (publicInventory !== undefined) update.public_inventory = !!publicInventory;
+  if (publicCsTrades !== undefined) update.public_cs_trades = !!publicCsTrades;
   if (isPublic !== undefined) update.is_public = !!isPublic;
   if (avatarBase64 !== undefined) {
     if (avatarBase64 && avatarBase64.length > 1.5 * 1024 * 1024) return res.status(400).json({ error: 'Avatar too large. Maximum 1.5 MB.' });
@@ -801,13 +818,9 @@ app.put('/api/users/:username/profile', requireUser, largeJson, async (req, res)
     if (avatarBase64 && !ALLOWED_IMG.some(p => avatarBase64.startsWith(p))) return res.status(400).json({ error: 'Invalid image format. JPEG, PNG, WebP or GIF only.' });
     update.avatar_base64 = avatarBase64;
   }
-  if (showcaseItems !== undefined) {
-    const items = Array.isArray(showcaseItems) ? showcaseItems.slice(0, 10) : [];
-    update.showcase_items = items;
-  }
   const { data, error } = await db.from('profiles').update(update).eq('id', req.user.id).select().single();
   if (error) return res.status(500).json({ error: error.message });
-  res.json({ success: true, profile: { username: data.username, bio: data.bio, country: data.country, steamId: data.steam_id, publicInventory: data.public_inventory, publicCsTrades: data.public_cs_trades || false, avatarBase64: data.avatar_base64, showcaseItems: data.showcase_items, steamLevel: data.steam_level } });
+  res.json({ success: true, profile: { username: data.username, bio: data.bio, country: data.country, steamId: data.steam_id, publicInventory: data.public_inventory, publicCsTrades: data.public_cs_trades || false, avatarBase64: data.avatar_base64, steamLevel: data.steam_level } });
 });
 
 // Change username
@@ -1541,6 +1554,8 @@ app.get('/api/users/:username/activity', requireUser, async (req, res) => {
 
 app.post('/api/activity/screenshot', requireUser, largeJson, async (req, res) => {
   const { skinName, caption, imageBase64 } = req.body;
+  if (imageBase64 != null && typeof imageBase64 !== 'string') return res.status(400).json({ error: 'Invalid image.' });
+  if (skinName != null && (typeof skinName !== 'string' || skinName.length > 200)) return res.status(400).json({ error: 'Invalid title.' });
   // A post is text and/or an image. skinName is optional: older posts used it as a title.
   const text = typeof caption === 'string' ? caption.trim() : '';
   if (!text && !imageBase64) return res.status(400).json({ error: 'Write something or add an image.' });
@@ -2254,10 +2269,17 @@ app.post('/api/admin/users/:username/set-email', requireAdmin, async (req, res) 
 app.post('/api/auth/verify-email', async (req, res) => {
   const { token } = req.body;
   if (!token) return res.status(400).json({ error: 'Token required.' });
+  if (typeof token !== 'string') return res.status(400).json({ error: 'Invalid or expired verification link.' });
   const { data: record } = await db.from('email_verification_tokens').select('*').eq('token', token).single();
   if (!record) return res.status(400).json({ error: 'Invalid or expired verification link.' });
   if (record.used) return res.status(400).json({ error: 'This link has already been used.' });
   if (new Date(record.expires_at) < new Date()) return res.status(400).json({ error: 'Verification link has expired.' });
+  // Claim the link in one conditional update, so two clicks can't both use it
+  const { data: claimed } = await db.from('email_verification_tokens').update({ used: true }).eq('token', token).eq('used', false).select('token');
+  if (!claimed?.length) return res.status(400).json({ error: 'This link has already been used.' });
+  // Another account may have confirmed the same address since this link was sent
+  const { data: owner } = await db.from('profiles').select('username').ilike('email', escapeLike(record.email)).neq('username', record.username).limit(1);
+  if (owner?.length) return res.status(400).json({ error: 'That email address is already in use by another account.' });
   // Commit the email to profiles now that the user confirmed ownership
   const { data: updatedRows, error: updateErr } = await db
     .from('profiles')
@@ -2272,7 +2294,6 @@ app.post('/api/auth/verify-email', async (req, res) => {
     log.error('verify-email: update matched 0 rows', { username: record.username, email: record.email });
     return res.status(500).json({ error: `No profile found for username "${record.username}" — email not saved.` });
   }
-  await db.from('email_verification_tokens').update({ used: true }).eq('token', token);
   res.json({ success: true, username: record.username });
 });
 
@@ -2400,6 +2421,9 @@ app.post('/api/mod/users/:username/reset-password', requireModerator, async (req
 });
 
 app.post('/api/mod/users/:username/clear-bio', requireModerator, async (req, res) => {
+  const { data: target } = await db.from('profiles').select('role').eq('username', req.params.username).single();
+  if (!target) return res.status(404).json({ error: 'User not found.' });
+  if (isStaffRole(target.role) && !isAdminRole(req.role)) return res.status(403).json({ error: "Moderators can't edit staff profiles." });
   await db.from('profiles').update({ bio:'' }).eq('username', req.params.username);
   await appendModLog(req.username, 'clear-bio', req.params.username);
   res.json({ success:true });

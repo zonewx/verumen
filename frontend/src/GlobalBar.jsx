@@ -63,6 +63,7 @@ export default function GlobalBar({ authUsername, onLogout, userRole, searchInpu
   const [profile, setProfile] = useState(null);
   const [pendingCount, setPendingCount] = useState(0);
   const timerRef = useRef(null);
+  const searchSeq = useRef(0); // only the newest search may set results
   const barRef = useRef(null);
   const searchRef = useRef(null);
   const ownInputRef = useRef(null);
@@ -100,13 +101,14 @@ export default function GlobalBar({ authUsername, onLogout, userRole, searchInpu
     clearTimeout(timerRef.current);
     if (q.trim().length < 1) { setResults([]); setSearching(false); return; }
     setSearching(true);
+    const seq = ++searchSeq.current;
     timerRef.current = setTimeout(async () => {
       try {
-        const users = await fetch('/api/users', { headers: authHeader() }).then(r => r.json());
-        const lq = q.toLowerCase();
-        setResults(users.filter(u => u.username.toLowerCase().includes(lq) || (u.bio || '').toLowerCase().includes(lq)));
-      } catch {}
-      setSearching(false);
+        // The server matches username or bio and returns at most 20 users
+        const users = await fetch(`/api/users?q=${encodeURIComponent(q.trim())}`, { headers: authHeader() }).then(r => r.json());
+        if (seq === searchSeq.current) setResults(Array.isArray(users) ? users : []);
+      } catch { /* keep the previous results */ }
+      if (seq === searchSeq.current) setSearching(false);
     }, 250);
   }
   const selectUser = username => { setSearch(''); setResults([]); navigate(`/user/${username}`); };
