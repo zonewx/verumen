@@ -125,7 +125,7 @@ export function AsciiLoader({ cells = 5, className = 'text-emerald-400' }) {
 }
 
 // Loading state: a mono label with the ASCII loader after it
-export function TermLoading({ label = 'loading…', className = 'py-10' }) {
+export function TermLoading({ label = 'loading', className = 'py-10' }) {
   return (
     <p role="status" className={`flex items-center justify-center gap-2.5 font-mono text-[11px] text-zinc-500 ${className}`}>
       {label}<AsciiLoader />

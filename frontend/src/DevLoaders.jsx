@@ -16,7 +16,7 @@ export default function DevLoaders() {
 
         <div className="grid sm:grid-cols-2 gap-4">
           <Example title="Page / panel loading" note="TermLoading: feed, profile, holdings, admin…">
-            <TermLoading label="loading feed…" className="py-2" />
+            <TermLoading label="loading feed" className="py-2" />
           </Example>
 
           <Example title="App start / auth check" note="full-screen loader, 7 cells">
@@ -25,7 +25,7 @@ export default function DevLoaders() {
 
           <Example title="Login buttons" note="Sign in · Create account · Send reset link">
             <button className="w-56 bg-emerald-600 text-white font-semibold py-2.5 rounded-lg text-sm">
-              <span className="flex items-center justify-center gap-2">Signing in…<AsciiLoader cells={3} className="text-white" /></span>
+              <span className="flex items-center justify-center gap-2">Signing in<AsciiLoader cells={3} className="text-white" /></span>
             </button>
           </Example>
 

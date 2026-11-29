@@ -153,7 +153,7 @@ export default function ModeratorPanel({ authUsername, userRole }) {
 
       <div className="max-w-5xl mx-auto px-6 py-8 flex flex-col lg:flex-row gap-4 items-stretch lg:items-start">
         <div className="flex-1 min-w-0">
-          {loading ? <TermLoading label="loading moderator data…" className="py-20" /> : (
+          {loading ? <TermLoading label="loading moderator data" className="py-20" /> : (
             <>
               {/* OVERVIEW (read-only) */}
               {tab === 'overview' && (
@@ -163,7 +163,7 @@ export default function ModeratorPanel({ authUsername, userRole }) {
                       <p>failed to load overview</p>
                       <button onClick={fetchOverview} className={termBtn}><IconRefresh size={11} />Retry</button>
                     </div>
-                  ) : <TermLoading label="loading overview…" className="py-20" />
+                  ) : <TermLoading label="loading overview" className="py-20" />
                 ) : (
                   <div className="flex flex-col gap-4">
                     <Panel title="System" right={<button onClick={() => { fetchOverview(); fetchAll(); }} className="inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-200 transition"><IconRefresh size={10} />Refresh</button>}>

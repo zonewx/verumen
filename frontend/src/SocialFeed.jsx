@@ -79,7 +79,7 @@ function SteamScreenshotPreview({ url, imgUrl }) {
   return (
     <a href={url} target="_blank" rel="noreferrer" className="block mt-3 rounded-lg overflow-hidden group border border-zinc-800">
       {loading && (
-        <TermLoading label="loading preview…" className="p-3 bg-zinc-900/60" />
+        <TermLoading label="loading preview" className="p-3 bg-zinc-900/60" />
       )}
       {!loading && preview && (
         <div className="relative">
@@ -668,7 +668,7 @@ export default function SocialFeed({ authUsername, onViewProfile }) {
 
             {/* Feed items */}
             {feedLoading ? (
-              <TermLoading label="loading feed…" className="py-24" />
+              <TermLoading label="loading feed" className="py-24" />
             ) : (() => {
               // "Became friends" posts disappear after 24h (the server filters too; this covers a cached or long-open feed)
               const friendCutoff = Date.now() - 24 * 60 * 60 * 1000;

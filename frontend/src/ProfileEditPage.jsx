@@ -211,7 +211,7 @@ export default function ProfileEditPage({ authUsername }) {
   if (!profile || !form) {
     return (
       <div className="flex-1 flex items-center justify-center">
-        <TermLoading label="loading profile…" className="py-24" />
+        <TermLoading label="loading profile" className="py-24" />
       </div>
     );
   }

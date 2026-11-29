@@ -512,7 +512,7 @@ export default function App() {
                   className="w-full pl-9 pr-4 py-2.5 rounded-lg border text-sm outline-none transition bg-zinc-900/70 border-zinc-800 text-white placeholder-zinc-600 focus:border-emerald-500/40 focus:ring-2 focus:ring-emerald-500/10"/>
               </div>
               <button onClick={handleForgotPassword} disabled={authLoading} className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg transition text-sm">
-                {authLoading ? <span className="flex items-center justify-center gap-2">Sending…<AsciiLoader cells={3} className="text-white" /></span> : 'Send Reset Link'}
+                {authLoading ? <span className="flex items-center justify-center gap-2">Sending<AsciiLoader cells={3} className="text-white" /></span> : 'Send Reset Link'}
               </button>
               <button onClick={()=>{setAuthMode('login');setAuthError('');}} className="text-sm text-center text-zinc-400 hover:text-zinc-200 transition">Back to sign in</button>
             </div>
@@ -583,7 +583,7 @@ export default function App() {
                   className="w-full pl-9 pr-4 py-2.5 rounded-lg border text-sm outline-none transition bg-zinc-900/70 border-zinc-800 text-white placeholder-zinc-600 focus:border-emerald-500/40 focus:ring-2 focus:ring-emerald-500/10"/>
               </div>
               <button onClick={handleResetPassword} disabled={authLoading} className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg transition text-sm">
-                {authLoading ? <span className="flex items-center justify-center gap-2">Updating…<AsciiLoader cells={3} className="text-white" /></span> : 'Set New Password'}
+                {authLoading ? <span className="flex items-center justify-center gap-2">Updating<AsciiLoader cells={3} className="text-white" /></span> : 'Set New Password'}
               </button>
             </div>
           </AuthCard>
@@ -682,7 +682,7 @@ export default function App() {
               )}
               <button onClick={handleAuth} disabled={authLoading}
                 className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg transition text-sm mt-1">
-                {authLoading?<span className="flex items-center justify-center gap-2">{isSignup ? 'Creating account…' : 'Signing in…'}<AsciiLoader cells={3} className="text-white" /></span>:isSignup?'Create Account':'Sign In'}
+                {authLoading?<span className="flex items-center justify-center gap-2">{isSignup ? 'Creating account' : 'Signing in'}<AsciiLoader cells={3} className="text-white" /></span>:isSignup?'Create Account':'Sign In'}
               </button>
               <div className="flex flex-col items-center gap-1">
                 {authStatus==='logged-out' && allowRegistration === true && isSignup && (
