@@ -758,6 +758,7 @@ export default function App() {
           <Route path="/user/:username" element={<ProfileRoute authUsername={authUsername} authToken={authToken} shellProps={shellProps}/>}/>
 
           {/* Admin routes — single wildcard prevents remount on sub-nav */}
+          <Route path="/adminpanel/users" element={<Navigate to="/adminpanel/usermanagement" replace/>}/>
           <Route path="/adminpanel/*" element={<PageShell {...shellProps}><AdminPanel authUsername={authUsername} userRole={userRole}/></PageShell>}/>
 
           <Route path="/moderatorpanel" element={<PageShell {...shellProps}><ModeratorPanel authUsername={authUsername} userRole={userRole}/></PageShell>}/>

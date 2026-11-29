@@ -12,7 +12,7 @@ import { Panel, Stat, AsciiBar, TermLoading, Badge, Dot, termBtn, termBtnGo, ter
 
 const TAB_MAP = {
   '': 'overview', 'overview': 'overview', 'database': 'database',
-  'users': 'users',
+  'usermanagement': 'users',
   'announcements': 'announcements',
   'log': 'log',
 };
@@ -21,7 +21,7 @@ const TAB_MAP = {
 const SECTIONS = [
   { key: 'overview', label: 'Overview', path: '/adminpanel' },
   { key: 'database', label: 'Database', path: '/adminpanel/database' },
-  { key: 'users', label: 'User Management', path: '/adminpanel/users' },
+  { key: 'users', label: 'User Management', path: '/adminpanel/usermanagement' },
   { key: 'announcements', label: 'Announcements', path: '/adminpanel/announcements' },
   { key: 'log', label: 'Log', path: '/adminpanel/log' },
   // Separate page (/developer). Shown to every admin, but only developers can open it.
