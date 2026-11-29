@@ -21,6 +21,13 @@ export function Dot({ className = 'bg-emerald-500 shadow-[0_0_6px_rgba(16,185,12
   return <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${className}`} />;
 }
 
+// The emerald "V" tile on its own (logo): used large on the sign-in card
+export function BrandTile({ className = 'w-12 h-12 rounded-xl text-2xl' }) {
+  return (
+    <span className={`flex items-center justify-center border border-zinc-800 bg-zinc-950 font-mono font-bold leading-none text-emerald-400 [text-shadow:0_0_10px_rgba(16,185,129,0.55)] select-none ${className}`} aria-hidden="true">V</span>
+  );
+}
+
 // Brand mark: the emerald "V" tile (same as the favicon) next to a mono VERUMEN wordmark
 export function BrandMark({ className = '' }) {
   return (

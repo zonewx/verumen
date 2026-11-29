@@ -1,7 +1,7 @@
 ﻿import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, Link, useNavigate, useLocation, useParams } from 'react-router-dom';
 import GlobalBar from './GlobalBar';
-import { BrandMark, AsciiLoader } from './term';
+import { BrandMark, BrandTile, AsciiLoader } from './term';
 import { TOPBAR_H, contentColumn } from './ui';
 import apiCache from './apiCache';
 import { getToken, setToken, clearToken } from './tokenStore';
@@ -600,6 +600,7 @@ export default function App() {
         <div className="relative w-full max-w-[264px] sm:max-w-[296px] mx-4 flex flex-col items-center">
           {siteLock.locked && <LockNotice message={siteLock.message} />}
           <AuthCard>
+            <BrandTile className="mx-auto mb-3 w-12 h-12 rounded-xl text-2xl" />
             <h1 className="mb-4 text-center text-base font-semibold text-white tracking-tight">{isSignup ? 'Create account' : 'Sign in'}</h1>
             {sessionExpiredMsg && (
               <div className="flex items-start gap-3 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-3 mb-4">
