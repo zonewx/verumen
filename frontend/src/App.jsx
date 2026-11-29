@@ -508,7 +508,10 @@ export default function App() {
                 <input type="email" value={authForm.email} onChange={e=>setAuthForm(f=>({...f,email:e.target.value}))} onKeyDown={e=>e.key==='Enter'&&handleForgotPassword()} autoFocus placeholder="Enter your email"
                   className="w-full pl-9 pr-4 py-2.5 rounded-lg border text-sm outline-none transition bg-zinc-900/70 border-zinc-800 text-white placeholder-zinc-600 focus:border-emerald-500/40 focus:ring-2 focus:ring-emerald-500/10"/>
               </div>
-              <button onClick={handleForgotPassword} disabled={authLoading} className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg transition text-sm">
+              {/* Same height as an input, in the slot sign-in uses for the password field, so the green button
+                  lines up with sign-in's */}
+              <p className="flex items-center justify-center h-[calc(2.5rem+2px)] text-xs text-zinc-500">We'll email you a reset link.</p>
+              <button onClick={handleForgotPassword} disabled={authLoading} className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg transition text-sm mt-1">
                 {authLoading ? <span className="flex items-center justify-center gap-2">Sending<AsciiLoader cells={3} className="text-white" /></span> : 'Send reset link'}
               </button>
               <button onClick={()=>{setAuthMode('login');setAuthError('');}} className="text-sm text-center text-zinc-400 hover:text-zinc-200 transition">Back to sign in</button>
@@ -562,7 +565,7 @@ export default function App() {
         <div className="relative w-full max-w-[20.25rem] sm:max-w-[18.5rem] mx-4 flex flex-col items-center" style={{ zoom: authZoom }}>
           {siteLock.locked && <LockNotice message={siteLock.message} />}
           <AuthCard>
-            <p className="text-sm text-zinc-400 mb-4">Enter your new password.</p>
+            <h1 className="mb-4 text-center text-base font-semibold text-white tracking-tight">Set a new password</h1>
             {authError && <div role="alert" className="flex items-start gap-2 text-left rounded-lg border border-red-500/25 bg-red-500/[0.07] px-3 py-2.5 mb-4 text-xs leading-relaxed text-red-300"><span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-red-400 shrink-0" /><span>{authError}</span></div>}
             <div className="flex flex-col gap-3">
               <div className="relative">
@@ -579,7 +582,7 @@ export default function App() {
                 <input type="password" value={authForm.confirmPassword} onChange={e=>setAuthForm(f=>({...f,confirmPassword:e.target.value}))} onKeyDown={e=>e.key==='Enter'&&handleResetPassword()} placeholder="Confirm new password"
                   className="w-full pl-9 pr-4 py-2.5 rounded-lg border text-sm outline-none transition bg-zinc-900/70 border-zinc-800 text-white placeholder-zinc-600 focus:border-emerald-500/40 focus:ring-2 focus:ring-emerald-500/10"/>
               </div>
-              <button onClick={handleResetPassword} disabled={authLoading} className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg transition text-sm">
+              <button onClick={handleResetPassword} disabled={authLoading} className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg transition text-sm mt-1">
                 {authLoading ? <span className="flex items-center justify-center gap-2">Updating<AsciiLoader cells={3} className="text-white" /></span> : 'Set New Password'}
               </button>
             </div>
