@@ -528,7 +528,7 @@ export default function App() {
               </div>
               {/* Same height as an input, in the slot sign-in uses for the password field, so the green button
                   lines up with sign-in's */}
-              <p className="flex items-center justify-center h-[calc(2.5rem+2px)] text-xs text-zinc-500">We'll email you a reset link.</p>
+              <p className="flex items-center justify-center h-[calc(2.5rem+2px)] text-xs text-zinc-500">We'll send a reset link.</p>
               <button onClick={handleForgotPassword} disabled={authLoading} className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg transition text-sm mt-1">
                 {authLoading ? <span className="flex items-center justify-center gap-2">Sending<AsciiLoader cells={3} className="text-white" /></span> : 'Send reset link'}
               </button>
@@ -650,7 +650,7 @@ export default function App() {
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-600 pointer-events-none">
                     <svg className="w-4 h-4" viewBox="0 0 16 16" fill="currentColor"><path d="M8 8a3 3 0 100-6 3 3 0 000 6zm-4.5 5c0-2 2-3.5 4.5-3.5s4.5 1.5 4.5 3.5H3.5z"/></svg>
                   </span>
-                  <input type="text" value={authForm.username} aria-invalid={!!fieldErrors.username} onChange={e=>{setAuthForm(f=>({...f,username:e.target.value}));setFieldErrors(fe=>({...fe,username:false}));}} onKeyDown={e=>e.key==='Enter'&&handleAuth()} autoFocus placeholder="Enter username"
+                  <input type="text" value={authForm.username} aria-invalid={!!fieldErrors.username} onChange={e=>{setAuthForm(f=>({...f,username:e.target.value}));setFieldErrors(fe=>({...fe,username:false}));}} onKeyDown={e=>e.key==='Enter'&&handleAuth()} autoFocus placeholder="Username"
                     className={`w-full pl-9 pr-4 py-2.5 rounded-lg border text-sm outline-none transition bg-zinc-900/70 text-white placeholder-zinc-600 focus:ring-2 ${fieldErrors.username ? "border-red-500/60 focus:border-red-500/70 focus:ring-red-500/10" : "border-zinc-800 focus:border-emerald-500/40 focus:ring-emerald-500/10"}`}/>
                 </div>
               </div>
@@ -661,7 +661,7 @@ export default function App() {
                     <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-600 pointer-events-none">
                       <svg className="w-4 h-4" viewBox="0 0 16 16" fill="currentColor"><path d="M0 4a2 2 0 012-2h12a2 2 0 012 2v8a2 2 0 01-2 2H2a2 2 0 01-2-2V4zm2-1a1 1 0 00-1 1v.217l7 4.2 7-4.2V4a1 1 0 00-1-1H2zm13 2.383l-4.758 2.855L15 11.114V5.383zm-.034 6.878L9.271 8.82 8 9.583 6.728 8.82l-5.694 3.44A1 1 0 002 13h12a1 1 0 00.966-.739zM1 11.114l4.758-2.876L1 5.383v5.731z"/></svg>
                     </span>
-                    <input type="email" value={authForm.email} aria-invalid={!!fieldErrors.email} onChange={e=>{setAuthForm(f=>({...f,email:e.target.value}));setFieldErrors(fe=>({...fe,email:false}));}} onKeyDown={e=>e.key==='Enter'&&handleAuth()} placeholder="Enter email address"
+                    <input type="email" value={authForm.email} aria-invalid={!!fieldErrors.email} onChange={e=>{setAuthForm(f=>({...f,email:e.target.value}));setFieldErrors(fe=>({...fe,email:false}));}} onKeyDown={e=>e.key==='Enter'&&handleAuth()} placeholder="Email address"
                       className={`w-full pl-9 pr-4 py-2.5 rounded-lg border text-sm outline-none transition bg-zinc-900/70 text-white placeholder-zinc-600 focus:ring-2 ${fieldErrors.email ? "border-red-500/60 focus:border-red-500/70 focus:ring-red-500/10" : "border-zinc-800 focus:border-emerald-500/40 focus:ring-emerald-500/10"}`}/>
                   </div>
                 </div>
@@ -672,7 +672,7 @@ export default function App() {
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-600 pointer-events-none">
                     <svg className="w-4 h-4" viewBox="0 0 16 16" fill="currentColor"><path d="M11 7V5a3 3 0 00-6 0v2H4a1 1 0 00-1 1v5a1 1 0 001 1h8a1 1 0 001-1V8a1 1 0 00-1-1h-1zM6 5a2 2 0 014 0v2H6V5zm2 6a1 1 0 110-2 1 1 0 010 2z"/></svg>
                   </span>
-                  <input type={showPassword?'text':'password'} value={authForm.password} aria-invalid={!!fieldErrors.password} onChange={e=>{setAuthForm(f=>({...f,password:e.target.value}));setFieldErrors(fe=>({...fe,password:false}));}} onKeyDown={e=>e.key==='Enter'&&handleAuth()} placeholder="Enter password"
+                  <input type={showPassword?'text':'password'} value={authForm.password} aria-invalid={!!fieldErrors.password} onChange={e=>{setAuthForm(f=>({...f,password:e.target.value}));setFieldErrors(fe=>({...fe,password:false}));}} onKeyDown={e=>e.key==='Enter'&&handleAuth()} placeholder="Password"
                     className={`w-full pl-9 pr-10 py-2.5 rounded-lg border text-sm outline-none transition bg-zinc-900/70 text-white placeholder-zinc-600 focus:ring-2 ${fieldErrors.password ? "border-red-500/60 focus:border-red-500/70 focus:ring-red-500/10" : "border-zinc-800 focus:border-emerald-500/40 focus:ring-emerald-500/10"}`}/>
                   <button type="button" onClick={()=>setShowPassword(s=>!s)} className={`absolute right-3 top-1/2 -translate-y-1/2 transition ${showPassword?'text-zinc-300':'text-zinc-500 hover:text-zinc-300'}`}>
                     {showPassword
