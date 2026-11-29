@@ -707,7 +707,7 @@ export default function App() {
 
   // ── Initializing screen (shown once after login until first data fetch completes) ──
   if (isInitializing) return (
-    <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#18181b', zIndex: 9999 }}>
+    <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#0e0e10', zIndex: 9999 }}>
       <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)' }}>
         <AsciiLoader cells={7} className="text-emerald-400 text-lg" />
       </div>
