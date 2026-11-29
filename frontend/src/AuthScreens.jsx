@@ -18,7 +18,7 @@ export function AuthCard({ center = false, fit = false, children }) {
         </span>
       </div>
       <div className={`flex flex-col ${center ? 'justify-center' : 'justify-start'} px-5 py-7 sm:py-5 ${fit ? '' : 'min-h-[22.5rem] sm:min-h-[21.5rem]'} ${center ? 'text-center' : ''}`}>
-        <BrandTile className="mx-auto mb-3 shrink-0 w-12 h-12 rounded-xl text-2xl" />
+        <BrandTile animated className="mx-auto mb-3 shrink-0 w-12 h-12 rounded-xl text-2xl" />
         {children}
       </div>
     </div>

@@ -21,10 +21,36 @@ export function Dot({ className = 'bg-emerald-500 shadow-[0_0_6px_rgba(16,185,12
   return <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${className}`} />;
 }
 
-// The emerald "V" tile on its own (logo): used large on the sign-in card
-export function BrandTile({ className = 'w-12 h-12 rounded-xl text-2xl' }) {
+// The emerald "V" tile on its own (logo): used large on the sign-in card. `animated` gives it the same scramble
+// as the browser-tab icon (asciiFavicon.js): every second it flicks through ASCII characters, brighter, and
+// settles back on the V. Paused while the tab is hidden; a still V with prefers-reduced-motion.
+const TILE_GLYPHS = '@#%*+=-:.';
+const TILE_FRAMES = 9, TILE_FRAME_MS = 70, TILE_IDLE_MS = 1000;
+function useTileScramble(enabled) {
+  const [ch, setCh] = useState(null); // null = resting on the V
+  useEffect(() => {
+    if (!enabled || reducedMotion()) return;
+    let timer;
+    const scramble = () => {
+      if (document.hidden) { timer = setTimeout(scramble, TILE_IDLE_MS); return; }
+      let frame = 0;
+      const step = () => {
+        if (frame++ < TILE_FRAMES) { setCh(TILE_GLYPHS[(Math.random() * TILE_GLYPHS.length) | 0]); timer = setTimeout(step, TILE_FRAME_MS); }
+        else { setCh(null); timer = setTimeout(scramble, TILE_IDLE_MS); }
+      };
+      step();
+    };
+    timer = setTimeout(scramble, 1500);
+    return () => clearTimeout(timer);
+  }, [enabled]);
+  return ch;
+}
+
+export function BrandTile({ className = 'w-12 h-12 rounded-xl text-2xl', animated = false }) {
+  const ch = useTileScramble(animated);
+  const tone = ch ? 'text-emerald-300 [text-shadow:0_0_14px_rgba(16,185,129,0.9)]' : 'text-emerald-400 [text-shadow:0_0_10px_rgba(16,185,129,0.55)]';
   return (
-    <span className={`flex items-center justify-center border border-zinc-800 bg-zinc-950 font-mono font-bold leading-none text-emerald-400 [text-shadow:0_0_10px_rgba(16,185,129,0.55)] select-none ${className}`} aria-hidden="true">V</span>
+    <span className={`flex items-center justify-center border border-zinc-800 bg-zinc-950 font-mono font-bold leading-none select-none ${tone} ${className}`} aria-hidden="true">{ch || 'V'}</span>
   );
 }
 
