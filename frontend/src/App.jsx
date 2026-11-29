@@ -233,7 +233,8 @@ export default function App() {
   // ── Bootstrap: single round-trip auth + data fetch ───────────────────────
   useEffect(() => {
     fetch('/api/init', { credentials: 'include', cache: 'no-store' }).then(r => r.json()).then(d => {
-      // Site locked (the server refuses /api/init for everyone but developers): go to sign-in. Without this the
+      // Site locked (the server refuses /api/init for everyone but developers — a developer's session gets the
+      // normal answer, so reloading during a lockdown keeps them signed in): go to sign-in. Without this the
       // refusal, which has no hasUsers field, was read as "no users yet" and opened the first-account sign-up.
       if (d.locked) { setAuthMode('login'); setAuthStatus('logged-out'); return; }
       const val = d.allowRegistration !== false && !d.reachedLimit;

@@ -74,15 +74,23 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
   }, [friendMenuOpen]);
+  // The profile this page is showing right now. Every loader checks it when its answer arrives, so moving from
+  // one profile to another quickly can't let the previous profile's slower response fill in the new one's page.
+  // Declared before the loading effects so it's already updated when they run.
+  const viewingRef = useRef(targetUser);
+  useEffect(() => { viewingRef.current = targetUser; }, [targetUser]);
+  const stillViewing = user => viewingRef.current === user;
+
   function refreshRelation() {
     const token = getToken();
     if (!authUsername || isOwnProfile || !token) return;
+    const user = targetUser;
     fetch('/api/friends', { headers: { Authorization: `Bearer ${token}` } })
       .then(r => r.ok ? r.json() : null)
       .then(d => {
         if (!d) return;
         apiCache.set('/api/friends', d);
-        setRelation(relationFrom(d));
+        if (stillViewing(user)) setRelation(relationFrom(d));
       })
       .catch(() => {});
   }
@@ -141,6 +149,11 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
     setUserActivity(apiCache.get(`/api/users/${targetUser}/activity`) || []);
     setCsTrades(null);
     setFriends([]);
+    // A loader for the previous profile that was still running won't clear its own spinner (its answer is
+    // dropped), so the new profile starts with none
+    setLoadingCsTrades(false);
+    setLoadingFriends(false);
+    setLoadingActivity(false);
     setActiveTab('activity');
     fetchProfile();
   }, [targetUser]);
@@ -172,48 +185,56 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
     }
   }, [authToken]);
 
+  // Each loader remembers which profile it was asked for (`user`), caches the answer under that profile, and
+  // only puts it on screen if that's still the profile being shown.
   async function fetchProfile() {
+    const user = targetUser;
     try {
-      const res = await fetch(`/api/users/${targetUser}/profile`, { headers: h });
+      const res = await fetch(`/api/users/${user}/profile`, { headers: h });
       const data = await res.json();
-      apiCache.set(`/api/users/${targetUser}/profile`, data);
-      setProfile(data);
+      apiCache.set(`/api/users/${user}/profile`, data);
+      if (stillViewing(user)) setProfile(data);
     } catch { /* keep what's shown */ }
   }
 
   async function loadUserActivity() {
-    if (!apiCache.has(`/api/users/${targetUser}/activity`)) setLoadingActivity(true);
+    const user = targetUser;
+    if (!apiCache.has(`/api/users/${user}/activity`)) setLoadingActivity(true);
     try {
-      const res = await fetch(`/api/users/${targetUser}/activity`, { headers: h });
+      const res = await fetch(`/api/users/${user}/activity`, { headers: h });
       if (res.ok) {
         const data = await res.json();
-        apiCache.set(`/api/users/${targetUser}/activity`, data);
-        setUserActivity(data);
+        apiCache.set(`/api/users/${user}/activity`, data);
+        if (stillViewing(user)) setUserActivity(data);
       }
     } catch(e) {
       console.error('Failed to load user activity:', e);
     }
-    setLoadingActivity(false);
+    if (stillViewing(user)) setLoadingActivity(false);
   }
 
   async function loadPublicCsTrades() {
+    const user = targetUser;
     setLoadingCsTrades(true);
     try {
       const token = getToken();
       if (isOwnProfile && token) {
         const res = await fetch('/api/cs/profile-holdings', { headers: { Authorization: `Bearer ${token}` } });
         if (res.ok) {
-          setCsTrades(await res.json());
-          setLoadingCsTrades(false);
+          const data = await res.json();
+          if (stillViewing(user)) { setCsTrades(data); setLoadingCsTrades(false); }
           return;
         }
       }
       // Fallback: public endpoint for other users
       const headers = token ? { Authorization: `Bearer ${token}` } : {};
-      const res = await fetch(`/api/users/${targetUser}/cs-trades`, { headers });
-      if (res.ok) setCsTrades(await res.json());
+      const res = await fetch(`/api/users/${user}/cs-trades`, { headers });
+      if (res.ok) {
+        const data = await res.json();
+        if (stillViewing(user)) setCsTrades(data);
+      }
     } catch { /* ignore */ }
-    setLoadingCsTrades(false);
+    if (stillViewing(user)) setLoadingCsTrades(false);
   }
 
   const isOnline = useIsOnline();
@@ -225,12 +246,16 @@ export default function ProfilePageView({ authUsername, viewUsername = null, aut
   }, [profile, targetUser]);
 
   async function loadFriends(silent = false) {
+    const user = targetUser;
     if (!silent) setLoadingFriends(true);
     try {
-      const res = await fetch(`/api/users/${targetUser}/friends`, { headers: h });
-      if (res.ok) setFriends(await res.json());
+      const res = await fetch(`/api/users/${user}/friends`, { headers: h });
+      if (res.ok) {
+        const data = await res.json();
+        if (stillViewing(user)) setFriends(data);
+      }
     } catch { /* ignore */ }
-    if (!silent) setLoadingFriends(false);
+    if (!silent && stillViewing(user)) setLoadingFriends(false);
   }
 
   function formatDate(d) {

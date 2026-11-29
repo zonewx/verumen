@@ -14,6 +14,8 @@ const ACTIONS = {
   'post-announcement':   { label: 'Posted announcement',     tone: 'content' },
   'delete-announcement': { label: 'Deleted announcement',    tone: 'content' },
   'update-setting':      { label: 'Changed site setting',    tone: 'role' },
+  'site-lock':           { label: 'Locked site',             tone: 'danger' },
+  'site-unlock':         { label: 'Unlocked site',           tone: 'danger' },
 };
 const TONE_DOT = { danger: 'bg-red-400', account: 'bg-amber-400', role: 'bg-sky-400', content: 'bg-zinc-400' };
 

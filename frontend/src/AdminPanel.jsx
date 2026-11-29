@@ -736,7 +736,8 @@ export default function AdminPanel({ authUsername, userRole }) {
                               <div>
                                 <label className={fieldLabel}>Actions</label>
                                 <div className="flex gap-2 flex-wrap">
-                                  <button onClick={() => clearBio(u.username)} className={termBtn}>Clear Bio</button>
+                                  {/* Same rule as the server: other staff members' profiles are root-admin only */}
+                                  {(viewerIsRoot || !isStaff || isSelf) && <button onClick={() => clearBio(u.username)} className={termBtn}>Clear Bio</button>}
                                   {!isRootAdmin && !isSelf && (viewerIsRoot || !isStaff) && <button onClick={() => deleteUser(u.username)} className={termBtnDanger}>Delete User</button>}
                                 </div>
                               </div>

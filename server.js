@@ -337,8 +337,12 @@ loadLockdown().catch(() => {});
 setInterval(() => { loadLockdown().catch(() => {}); }, 30 * 1000).unref();
 
 // Requests that stay open while locked: health, the status check (the frontend reads the lock from it),
-// login/refresh/logout (login itself refuses non-developers while locked), and the lockdown control itself
-const LOCKDOWN_OPEN_PATHS = new Set(['/api/health', '/api/auth/status', '/api/auth/login', '/api/auth/refresh', '/api/auth/logout', '/api/dev/lockdown']);
+// login/refresh/logout (login itself refuses non-developers while locked), the lockdown control itself, and
+// /api/init — the page-load bootstrap, which only carries the refresh cookie (no Authorization header), so the
+// role can't be checked here; /api/init does that check itself once it has the session, and refuses everyone
+// but developers.
+const LOCKDOWN_OPEN_PATHS = new Set(['/api/health', '/api/auth/status', '/api/auth/login', '/api/auth/refresh', '/api/auth/logout', '/api/dev/lockdown', '/api/init']);
+const lockedResponse = res => res.status(503).json({ error: 'Verumen is temporarily unavailable. Please try again later.', locked: true, message: _lockdown.message || '' });
 async function roleFromRequest(req) {
   const token = req.headers.authorization?.replace('Bearer ', '');
   if (!token || !supabaseAnon) return null;
@@ -360,7 +364,7 @@ app.use(async (req, res, next) => {
   if (isApi && LOCKDOWN_OPEN_PATHS.has(p)) return next();
   if (await roleFromRequest(req) === 'developer') return next();
   if (isTradePage) return res.status(503).send(buildTradePageHtml({ error: 'Verumen is temporarily unavailable' }));
-  return res.status(503).json({ error: 'Verumen is temporarily unavailable. Please try again later.', locked: true, message: _lockdown.message || '' });
+  return lockedResponse(res);
 });
 
 // ── Health check ───────────────────────────────────────────────────────────
@@ -585,12 +589,13 @@ app.get('/api/init', async (req, res) => {
   const baseStatus = { hasUsers, allowRegistration, userLimit, reachedLimit };
 
   const session = refreshResult.status === 'fulfilled' ? refreshResult.value?.data?.session : null;
-  if (!session) return res.json({ ...baseStatus, ok: false });
+  // While locked, only a developer's session gets past this route (see LOCKDOWN_OPEN_PATHS)
+  if (!session) return _lockdown.locked ? lockedResponse(res) : res.json({ ...baseStatus, ok: false });
   const userId = refreshResult.value.data.user.id;
   const { data: pwRow } = await db.from('profiles').select('password_changed_at').eq('id', userId).single();
   if (sessionRevoked(session.access_token, pwRow?.password_changed_at)) {
     res.clearCookie('refresh_token', { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'strict', path: '/' });
-    return res.json({ ...baseStatus, ok: false });
+    return _lockdown.locked ? lockedResponse(res) : res.json({ ...baseStatus, ok: false });
   }
 
   res.cookie('refresh_token', session.refresh_token, REFRESH_COOKIE_OPTS);
@@ -603,7 +608,8 @@ app.get('/api/init', async (req, res) => {
   ]);
 
   const profile = profileRes.value?.data;
-  if (!profile) return res.json({ ...baseStatus, ok: false });
+  if (!profile) return _lockdown.locked ? lockedResponse(res) : res.json({ ...baseStatus, ok: false });
+  if (_lockdown.locked && profile.role !== 'developer') return lockedResponse(res);
 
   const friendships = friendshipsRes.value?.data || [];
   const announcements = announcementsRes.value?.data || [];
@@ -626,7 +632,7 @@ app.get('/api/init', async (req, res) => {
   const profileMap = Object.fromEntries(profiles.map(p => [p.id, p]));
 
   // Same visibility and formatting as /api/feed, so the first load shows exactly what a refresh would
-  const visibleActivity = (await visibleToViewer(activity, userId).catch(() => [])).slice(0, FEED_SIZE);
+  const visibleActivity = (await visibleToViewer(dropStaleFriendPosts(activity), userId).catch(() => [])).slice(0, FEED_SIZE);
   const feed = visibleActivity.map(a => formatFeedItem(a, profileMap[a.user_id]));
 
   const fmt = p => ({ username: p.username, avatarBase64: p.avatar_base64, bio: p.bio, role: p.role, isOnline: isOnline(p.id) });
@@ -775,9 +781,12 @@ app.post('/api/auth/reset-password', authRateLimit, async (req, res) => {
 });
 
 // ── Profile routes ──────────────────────────────────────────────────────────
-// Without ?q: every user (moderator panel). With ?q: up to 20 users whose username or bio contains it (search boxes).
+// Without ?q: every user — staff only (moderator panel). With ?q: up to 20 users whose username or bio
+// contains it (search boxes, any signed-in user). The full list isn't open to everyone: it's the whole
+// user directory, avatars included.
 app.get('/api/users', requireUser, async (req, res) => {
   const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 50) : '';
+  if (!q && !isStaffRole(req.role)) return res.status(403).json({ error: 'Search for a user by name.' });
   let query = db.from('profiles').select('username, role, bio, public_inventory, avatar_base64, created_at');
   if (q) {
     // Commas, brackets and * have meaning inside or(), so they're dropped from the term
@@ -1358,19 +1367,30 @@ app.get('/api/admin/db/table/:name', requireAdmin, async (req, res) => {
     const words = [...new Set(q.toLowerCase().split(/[\s|]+/).filter(Boolean))].slice(0, 8);
     if (!words.length) return res.json({ rows: [], total: 0, page, limit, searched: true });
     if ((n || 0) <= DB_SEARCH_SCAN_MAX) {
-      // Small table: load every row and match any column (uuids, numbers and JSON included), as the UI displays them
-      const all = [];
-      for (let from = 0; from < (n || 0); from += 1000) {
-        const { data, error } = await base('*').range(from, Math.min(from + 999, n - 1));
+      // Small table: scan every row and match any column (uuids, numbers and JSON included), as the UI displays
+      // them. Rows are read a small chunk at a time and only the requested page of matches is kept — rows can
+      // carry 1.5 MB images (avatars, image posts), so holding a whole table in memory could exhaust the server.
+      const SCAN_CHUNK = 100;
+      // Longer strings (base64 images) are skipped when matching — nothing to find there. Inside JSON columns only
+      // those strings are dropped, so a post's caption still matches even though its payload also holds an image.
+      const MAX_MATCH_LEN = 2000;
+      const skipLong = (k, v) => (typeof v === 'string' && v.length > MAX_MATCH_LEN ? undefined : v);
+      const asText = v => (v !== null && typeof v === 'object') ? JSON.stringify(v, skipLong) : String(v);
+      const from0 = page * limit, to0 = from0 + limit;
+      const pageRows = [];
+      let total = 0;
+      for (let from = 0; from < (n || 0); from += SCAN_CHUNK) {
+        const { data, error } = await base('*').range(from, Math.min(from + SCAN_CHUNK - 1, n - 1));
         if (error) return res.status(500).json({ error: error.message });
-        all.push(...data);
+        for (const r of data) {
+          const hay = Object.values(r).filter(v => v !== null).map(asText)
+            .filter(s => s.length <= MAX_MATCH_LEN || s.startsWith('{') || s.startsWith('[')).join('\n').toLowerCase();
+          if (!words.every(w => hay.includes(w))) continue;
+          if (total >= from0 && total < to0) pageRows.push(r);
+          total++;
+        }
       }
-      const asText = v => (v !== null && typeof v === 'object') ? JSON.stringify(v) : String(v);
-      const hits = all.filter(r => {
-        const hay = Object.values(r).filter(v => v !== null).map(v => asText(v).toLowerCase()).join('\n');
-        return words.every(w => hay.includes(w));
-      });
-      return res.json({ rows: hits.slice(page * limit, page * limit + limit), total: hits.length, page, limit, searched: true });
+      return res.json({ rows: pageRows, total, page, limit, searched: true });
     }
     // Large table: let Postgres match with ILIKE on the text columns, found from a sample of rows
     // (uuid, timestamp, number and JSON columns can't be ILIKE-matched without a cast, so they're skipped)
@@ -1471,6 +1491,13 @@ app.post('/api/friends/remove/:username', requireUser, async (req, res) => {
 const TRADE_POST_TYPES = new Set(['cs_trade', 'cs_trade_screenshot']);
 const FEED_SIZE = 50;
 const FEED_FETCH = 100; // over-fetch so hidden posts don't leave the feed short
+// "Became friends" posts only stay on the home feed for a day (the rows are kept, just not shown). Used by both
+// /api/feed and the initial load (/api/init), so a refresh never shows something the first load didn't.
+const FRIEND_POST_TTL_MS = 24 * 60 * 60 * 1000;
+function dropStaleFriendPosts(activity) {
+  const cutoff = Date.now() - FRIEND_POST_TTL_MS;
+  return activity.filter(a => a.type !== 'friend_added' || new Date(a.created_at).getTime() >= cutoff);
+}
 async function visibleToViewer(activity, viewerId) {
   // Posts from the removed stock portfolio are no longer shown to anyone
   activity = activity.filter(a => a.type !== 'holdings_update');
@@ -1529,18 +1556,13 @@ app.get('/api/feed', requireUser, async (req, res) => {
     const profileMap = {};
     (profiles||[]).forEach(p => { profileMap[p.id] = p; });
 
-    // "Became friends" posts only stay on the feed for a day (the rows are kept, just not shown)
-    const friendCutoff = Date.now() - FRIEND_POST_TTL_MS;
-    const fresh = (activity || []).filter(a => a.type !== 'friend_added' || new Date(a.created_at).getTime() >= friendCutoff);
-    const visible = (await visibleToViewer(fresh, req.user.id)).slice(0, FEED_SIZE);
+    const visible = (await visibleToViewer(dropStaleFriendPosts(activity || []), req.user.id)).slice(0, FEED_SIZE);
     res.json(visible.map(a => formatFeedItem(a, profileMap[a.user_id])));
   } catch(e) {
     log.error('feed failed', { error: e.message });
     res.status(500).json({ error: e.message });
   }
 });
-
-const FRIEND_POST_TTL_MS = 24 * 60 * 60 * 1000;
 
 // Get a specific user's public activity
 app.get('/api/users/:username/activity', requireUser, async (req, res) => {
@@ -1906,7 +1928,23 @@ function parseUsd(v) {
   return Number.isFinite(n) && n >= 0 && n < 1e9 ? Math.round(n * 100) / 100 : null;
 }
 
-const STEAM_SCREENSHOT_RE = /^https:\/\/steamcommunity\.com\/sharedfiles\/filedetails\/\?id=\d+$/;
+// Dates are sent as YYYY-MM-DD (the date fields' format) and must be a real calendar day
+function isIsoDate(v) {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
+// The text fields of a trade are shown in feeds and on share pages, so they're checked for type and length.
+// Returns an error message to send back, or null when they're fine.
+function tradeFieldsError({ skin_name, exterior, purchase_date, notes }) {
+  if (typeof skin_name !== 'string' || !skin_name.trim() || skin_name.length > 200) return 'Enter an item name (200 characters max).';
+  if (exterior != null && exterior !== '' && (typeof exterior !== 'string' || exterior.length > 40)) return 'Invalid wear.';
+  if (!isIsoDate(purchase_date)) return 'Enter a valid buy date (YYYY-MM-DD).';
+  if (notes != null && (typeof notes !== 'string' || notes.length > 2000)) return 'Notes must be text, 2000 characters max.';
+  return null;
+}
+
+const STEAM_SCREENSHOT_RE =/^https:\/\/steamcommunity\.com\/sharedfiles\/filedetails\/\?id=\d+$/;
 function validateScreenshotUrl(url) {
   if (!url) return null;
   if (!STEAM_SCREENSHOT_RE.test(url)) return false;
@@ -1934,12 +1972,12 @@ function safeStickerList(raw) {
 
 app.post('/api/cs/inventory', requireUser, async (req, res) => {
   const { skin_name, exterior, float_value, pattern, purchase_price, purchase_date, notes, screenshot_url, steam_asset_id, icon_url, stickers } = req.body;
-  if (!skin_name||!purchase_date) return res.status(400).json({ error:'skin_name and purchase_date required' });
+  const fieldErr = tradeFieldsError({ skin_name, exterior, purchase_date, notes });
+  if (fieldErr) return res.status(400).json({ error: fieldErr });
   const price = parseUsd(purchase_price);
   if (price == null) return res.status(400).json({ error: 'Enter a valid buy price in USD.' });
   if (screenshot_url && validateScreenshotUrl(screenshot_url) === false) return res.status(400).json({ error: 'Invalid screenshot URL.' });
   const safeScreenshotUrl = validateScreenshotUrl(screenshot_url);
-  if (notes && notes.length > 2000) return res.status(400).json({ error: 'Notes too long.' });
   const safeIconUrl = icon_url && /^https:\/\/community\.cloudflare\.steamstatic\.com\//.test(icon_url) ? icon_url : null;
   const safeFloat = float_value !== '' && float_value != null ? parseFloat(float_value) : null;
   const safePattern = pattern !== '' && pattern != null ? parseInt(pattern) : null;
@@ -1970,12 +2008,12 @@ app.post('/api/cs/inventory', requireUser, async (req, res) => {
 
 app.put('/api/cs/inventory/:id', requireUser, async (req, res) => {
   const { skin_name, exterior, float_value, pattern, purchase_price, purchase_date, notes, screenshot_url, steam_asset_id, icon_url, stickers } = req.body;
-  if (!skin_name || !purchase_date) return res.status(400).json({ error: 'skin_name and purchase_date required' });
+  const fieldErr = tradeFieldsError({ skin_name, exterior, purchase_date, notes });
+  if (fieldErr) return res.status(400).json({ error: fieldErr });
   const price = parseUsd(purchase_price);
   if (price == null) return res.status(400).json({ error: 'Enter a valid buy price in USD.' });
   if (screenshot_url && validateScreenshotUrl(screenshot_url) === false) return res.status(400).json({ error: 'Invalid screenshot URL.' });
   const safeScreenshotUrl = validateScreenshotUrl(screenshot_url);
-  if (notes && notes.length > 2000) return res.status(400).json({ error: 'Notes too long.' });
   const { data: existing } = await db.from('cs_inventory').select('skin_name, screenshot_url, sold, stickers, icon_url').eq('id', req.params.id).eq('user_id', req.user.id).single();
   if (!existing) return res.status(404).json({ error: 'Item not found.' });
   const safeIconUrl = icon_url && /^https:\/\/community\.cloudflare\.steamstatic\.com\//.test(icon_url) ? icon_url : null;
@@ -2031,10 +2069,11 @@ app.delete('/api/cs/inventory/:id', requireUser, async (req, res) => {
 app.post('/api/cs/inventory/:id/sell', requireUser, async (req, res) => {
   const { sale_price, sale_date, notes, screenshot_url } = req.body;
   const salePrice = parseUsd(sale_price);
-  if (salePrice == null || !sale_date) return res.status(400).json({ error: 'Enter a valid sale price in USD and a sale date.' });
+  if (salePrice == null) return res.status(400).json({ error: 'Enter a valid sale price in USD.' });
+  if (!isIsoDate(sale_date)) return res.status(400).json({ error: 'Enter a valid sale date (YYYY-MM-DD).' });
   if (screenshot_url && validateScreenshotUrl(screenshot_url) === false) return res.status(400).json({ error: 'Invalid screenshot URL.' });
   const safeScreenshotUrl = validateScreenshotUrl(screenshot_url);
-  if (notes && notes.length > 2000) return res.status(400).json({ error: 'Notes too long.' });
+  if (notes != null && (typeof notes !== 'string' || notes.length > 2000)) return res.status(400).json({ error: 'Notes must be text, 2000 characters max.' });
   const { data: item } = await db.from('cs_inventory').select('skin_name, exterior, float_value, purchase_price, sold, icon_url, stickers').eq('id', req.params.id).eq('user_id', req.user.id).single();
   if (!item) return res.status(404).json({ error: 'Item not found.' });
   if (item.sold) return res.status(409).json({ error: 'Item already marked as sold.' });
@@ -2115,7 +2154,8 @@ app.get('/api/cs/steam/screenshot/:id', requireUser, async (req, res) => {
 app.get('/api/cs/pnl', requireUser, async (req, res) => {
   const [{ data: sold }, { data: holding }] = await Promise.all([
     db.from('cs_inventory').select('purchase_price, cs_sales(sale_price)').eq('user_id', req.user.id).eq('sold', true),
-    db.from('cs_inventory').select('purchase_price').eq('user_id', req.user.id).eq('sold', false),
+    // Unsold means "not true": rows saved before `sold` had a default have it empty, and still count as held
+    db.from('cs_inventory').select('purchase_price').eq('user_id', req.user.id).not('sold', 'is', true),
   ]);
   const usd = n => Number(n) || 0;
   const realised = (sold || []).reduce((s, r) => s + usd(r.cs_sales?.[0]?.sale_price) - usd(r.purchase_price), 0);
@@ -2205,7 +2245,8 @@ app.delete('/api/admin/users/:username', requireAdmin, async (req, res) => {
   if (!profile) return res.status(404).json({ error:'User not found.' });
   if (isRootAdmin(profile.id)) return res.status(400).json({ error:'Cannot delete admin account.' });
   if (profile.id === req.user.id) return res.status(400).json({ error:'You cannot delete your own account.' });
-  // Same rule as credential changes: staff can't remove each other — only the root admin can
+  // Same rule as credential changes: staff can't remove each other — only the root admin can.
+  // That includes developer accounts: the root admin may delete one, other admins and developers may not.
   if (isStaffRole(profile.role) && !isRootAdmin(req.user.id))
     return res.status(403).json({ error: 'Only the root admin can delete staff accounts.' });
   const { error: delError } = await supabase.auth.admin.deleteUser(profile.id);
@@ -2350,7 +2391,13 @@ app.post('/api/admin/users/:username/set-role-admin', requireAdmin, async (req, 
 });
 
 app.post('/api/admin/users/:username/clear-bio', requireAdmin, async (req, res) => {
-  await db.from('profiles').update({ bio:'' }).eq('username', req.params.username);
+  const { data: target } = await db.from('profiles').select('id, role').eq('username', req.params.username).single();
+  if (!target) return res.status(404).json({ error: 'User not found.' });
+  // Same rule as deleting: staff (including developers and the root admin) can't edit each other's
+  // profiles — only the root admin can. Clearing your own bio is fine.
+  if (isStaffRole(target.role) && target.id !== req.user.id && !isRootAdmin(req.user.id))
+    return res.status(403).json({ error: "Only the root admin can edit other staff members' profiles." });
+  await db.from('profiles').update({ bio:'' }).eq('id', target.id);
   await appendModLog(req.username, 'clear-bio', req.params.username);
   res.json({ success:true });
 });
@@ -2424,10 +2471,12 @@ app.post('/api/mod/users/:username/reset-password', requireModerator, async (req
 });
 
 app.post('/api/mod/users/:username/clear-bio', requireModerator, async (req, res) => {
-  const { data: target } = await db.from('profiles').select('role').eq('username', req.params.username).single();
+  const { data: target } = await db.from('profiles').select('id, role').eq('username', req.params.username).single();
   if (!target) return res.status(404).json({ error: 'User not found.' });
-  if (isStaffRole(target.role) && !isAdminRole(req.role)) return res.status(403).json({ error: "Moderators can't edit staff profiles." });
-  await db.from('profiles').update({ bio:'' }).eq('username', req.params.username);
+  // Same rule as the admin route, so an admin can't use this one to get around it
+  if (isStaffRole(target.role) && target.id !== req.user.id && !isRootAdmin(req.user.id))
+    return res.status(403).json({ error: "Only the root admin can edit other staff members' profiles." });
+  await db.from('profiles').update({ bio:'' }).eq('id', target.id);
   await appendModLog(req.username, 'clear-bio', req.params.username);
   res.json({ success:true });
 });
@@ -2601,8 +2650,16 @@ app.post('/api/dev/lockdown', requireDeveloper, async (req, res) => {
   const { locked, password, message } = req.body || {};
   if (typeof locked !== 'boolean') return res.status(400).json({ error: 'locked must be true or false.' });
   if (!password) return res.status(400).json({ error: 'Password required.' });
+  // Wrong passwords are limited per account (5 per 15 minutes), so a hijacked developer session can't be
+  // used to guess the password here
+  const pwKey = `dev-lockdown-pw:${req.user.id}`;
+  if (isLimited(pwKey, 5)) return res.status(429).json({ error: 'Too many incorrect passwords. Please wait 15 minutes and try again.' });
   const { error: pwErr } = await supabase.auth.signInWithPassword({ email: `${req.username.toLowerCase()}@statera.local`, password });
-  if (pwErr) return res.status(401).json({ error: 'Incorrect password.' });
+  if (pwErr) {
+    hitLimit(pwKey, 5, 15 * 60 * 1000);
+    return res.status(401).json({ error: 'Incorrect password.' });
+  }
+  rateLimitMap.delete(pwKey);
   const row = locked
     ? { id: 1, shutdown: true, message: String(message || '').trim().slice(0, 300), locked_at: new Date().toISOString(), locked_by: req.username, updated_at: new Date().toISOString() }
     : { id: 1, shutdown: false, message: '', locked_at: null, locked_by: null, updated_at: new Date().toISOString() };

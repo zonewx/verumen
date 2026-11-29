@@ -261,10 +261,11 @@ export default function ModeratorPanel({ authUsername }) {
                       </div>
                       <div className="flex items-center gap-1.5 flex-wrap justify-end">
                         <a href={`/user/${u.username}`} className={termBtn}>Profile</a>
-                        <button onClick={() => clearBio(u.username)} className={termBtn}>Clear bio</button>
-                        {!isStaffRole(u.role) && (
+                        {/* Staff profiles and credentials can only be changed by the root admin (from the admin panel) */}
+                        {!isStaffRole(u.role) && (<>
+                          <button onClick={() => clearBio(u.username)} className={termBtn}>Clear bio</button>
                           <button onClick={() => setResetModal({ username: u.username })} className={termBtnDanger}>Reset password</button>
-                        )}
+                        </>)}
                       </div>
                     </div>
                   ))}
