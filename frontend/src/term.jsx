@@ -22,28 +22,47 @@ export function Dot({ className = 'bg-emerald-500 shadow-[0_0_6px_rgba(16,185,12
 }
 
 // The emerald "V" tile on its own (logo): used large on the sign-in card. `animated` gives it the same scramble
-// as the browser-tab icon (asciiFavicon.js): every few seconds it flicks through ASCII characters, brighter, and
-// settles back on the V. Paused while the tab is hidden; a still V with prefers-reduced-motion.
+// as the browser-tab icon (asciiFavicon.js): it flicks through ASCII characters, brighter, and settles back on
+// the V. Paused while the tab is hidden; a still V with prefers-reduced-motion.
+// One clock for the whole page: the first scramble comes shortly after the page loads, then one every
+// TILE_IDLE_MS. Switching between the sign-in screens (each mounts a new tile) doesn't restart it.
 const TILE_GLYPHS = '@#%*+=-:.';
 const TILE_FRAMES = 9, TILE_FRAME_MS = 70, TILE_IDLE_MS = 30000; // rests 30 s between scrambles (the tab icon uses 1 s)
+const TILE_FIRST_MS = 1500;
+const tileSubs = new Set();
+let tileChar = null;          // null = resting on the V
+let tileClock = null;         // the pending timeout while any tile is mounted
+let tileNextAt = 0;           // when the next scramble is due (kept while no tile is mounted)
+const tileEmit = ch => { tileChar = ch; tileSubs.forEach(fn => fn(ch)); };
+function tileSchedule() {
+  tileClock = setTimeout(function scramble() {
+    if (document.hidden) { tileNextAt = Date.now() + TILE_IDLE_MS; tileClock = setTimeout(scramble, TILE_IDLE_MS); return; }
+    let frame = 0;
+    const step = () => {
+      if (frame++ < TILE_FRAMES) { tileEmit(TILE_GLYPHS[(Math.random() * TILE_GLYPHS.length) | 0]); tileClock = setTimeout(step, TILE_FRAME_MS); }
+      else { tileEmit(null); tileNextAt = Date.now() + TILE_IDLE_MS; tileClock = setTimeout(scramble, TILE_IDLE_MS); }
+    };
+    step();
+  }, Math.max(0, tileNextAt - Date.now()));
+}
 function useTileScramble(enabled) {
-  const [ch, setCh] = useState(null); // null = resting on the V
+  const [ch, setCh] = useState(tileChar);
   useEffect(() => {
     if (!enabled || reducedMotion()) return;
-    let timer;
-    const scramble = () => {
-      if (document.hidden) { timer = setTimeout(scramble, TILE_IDLE_MS); return; }
-      let frame = 0;
-      const step = () => {
-        if (frame++ < TILE_FRAMES) { setCh(TILE_GLYPHS[(Math.random() * TILE_GLYPHS.length) | 0]); timer = setTimeout(step, TILE_FRAME_MS); }
-        else { setCh(null); timer = setTimeout(scramble, TILE_IDLE_MS); }
-      };
-      step();
+    tileSubs.add(setCh);
+    if (!tileClock) {
+      if (!tileNextAt) tileNextAt = Date.now() + TILE_FIRST_MS; // first tile on this page load
+      tileSchedule();
+    }
+    return () => {
+      tileSubs.delete(setCh);
+      if (!tileSubs.size) {
+        clearTimeout(tileClock); tileClock = null; tileEmit(null);
+        if (tileNextAt <= Date.now()) tileNextAt = Date.now() + TILE_IDLE_MS; // stopped mid-scramble: next one a full rest later
+      }
     };
-    timer = setTimeout(scramble, 1500);
-    return () => clearTimeout(timer);
   }, [enabled]);
-  return ch;
+  return enabled ? ch : null;
 }
 
 export function BrandTile({ className = 'w-12 h-12 rounded-xl text-2xl', animated = false }) {
