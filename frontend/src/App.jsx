@@ -10,6 +10,7 @@ import { startPresence, stopPresence } from './presence';
 import AuthBackdrop, { AppBackdrop } from './AuthBackdrop';
 import { AuthCard, EmailVerifyView } from './AuthScreens';
 import { useSiteLock } from './siteLock';
+import { useAuthZoom } from './authScale';
 
 const CSSkins = lazy(() => import('./CSSkins'));
 const ProfilePageView = lazy(() => import('./ProfilePageView'));
@@ -46,10 +47,11 @@ function LockNotice({ message }) {
 
 // Full-screen notice for signed-in accounts (other than developers) while the site is locked
 function LockScreen({ message, onSignOut }) {
+  const authZoom = useAuthZoom();
   return (
     <div className="relative flex h-screen items-center justify-center bg-zinc-950 text-white overflow-hidden">
       <AuthBackdrop />
-      <div className="relative w-full max-w-[264px] sm:max-w-[296px] mx-4">
+      <div className="relative w-full max-w-[20.25rem] sm:max-w-[18.5rem] mx-4" style={{ zoom: authZoom }}>
         <AuthCard center>
           <div className="w-11 h-11 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-400 flex items-center justify-center mx-auto mb-4">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
@@ -98,6 +100,7 @@ export default function App() {
   // Start in 'loading' when a stored username exists so we can verify the
   // session via the HttpOnly refresh cookie before showing the app.
   const siteLock = useSiteLock();
+  const authZoom = useAuthZoom(); // logged-out cards keep their 1920×1080 proportions on every screen
   const [authStatus, setAuthStatus] = useState(() =>
     localStorage.getItem('auth_user') ? 'loading' : 'logged-out'
   );
@@ -486,7 +489,7 @@ export default function App() {
     if (isForgot) return (
       <div className="relative flex h-screen items-center justify-center bg-zinc-950 text-white overflow-hidden">
         {authBackground}
-        <div className="relative w-full max-w-[264px] sm:max-w-[296px] mx-4 flex flex-col items-center">
+        <div className="relative w-full max-w-[20.25rem] sm:max-w-[18.5rem] mx-4 flex flex-col items-center" style={{ zoom: authZoom }}>
           {siteLock.locked && <LockNotice message={siteLock.message} />}
           <AuthCard>
             <h1 className="mb-4 text-center text-base font-semibold text-white tracking-tight">Forgot password?</h1>
@@ -513,7 +516,7 @@ export default function App() {
     if (authMode === 'verify-pending') return (
       <div className="relative flex h-screen items-center justify-center bg-zinc-950 text-white overflow-hidden">
         {authBackground}
-        <div className="relative w-full max-w-[264px] sm:max-w-[296px] mx-4 flex flex-col items-center">
+        <div className="relative w-full max-w-[20.25rem] sm:max-w-[18.5rem] mx-4 flex flex-col items-center" style={{ zoom: authZoom }}>
           {siteLock.locked && <LockNotice message={siteLock.message} />}
           <AuthCard center>
             <div className="w-10 h-10 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center mx-auto mb-4">
@@ -532,7 +535,7 @@ export default function App() {
     if (isForgotSent) return (
       <div className="relative flex h-screen items-center justify-center bg-zinc-950 text-white overflow-hidden">
         {authBackground}
-        <div className="relative w-full max-w-[264px] sm:max-w-[296px] mx-4 flex flex-col items-center">
+        <div className="relative w-full max-w-[20.25rem] sm:max-w-[18.5rem] mx-4 flex flex-col items-center" style={{ zoom: authZoom }}>
           {siteLock.locked && <LockNotice message={siteLock.message} />}
           <AuthCard center>
             <div className="w-10 h-10 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center mx-auto mb-4">
@@ -550,7 +553,7 @@ export default function App() {
     if (isReset) return (
       <div className="relative flex h-screen items-center justify-center bg-zinc-950 text-white overflow-hidden">
         {authBackground}
-        <div className="relative w-full max-w-[264px] sm:max-w-[296px] mx-4 flex flex-col items-center">
+        <div className="relative w-full max-w-[20.25rem] sm:max-w-[18.5rem] mx-4 flex flex-col items-center" style={{ zoom: authZoom }}>
           {siteLock.locked && <LockNotice message={siteLock.message} />}
           <AuthCard>
             <p className="text-sm text-zinc-400 mb-4">Enter your new password.</p>
@@ -583,7 +586,7 @@ export default function App() {
     if (isVerifyEmail) return (
       <div className="relative flex h-screen items-center justify-center bg-zinc-950 text-white overflow-hidden">
         {authBackground}
-        <div className="relative w-full max-w-[264px] sm:max-w-[296px] mx-4 flex flex-col items-center">
+        <div className="relative w-full max-w-[20.25rem] sm:max-w-[18.5rem] mx-4 flex flex-col items-center" style={{ zoom: authZoom }}>
           {siteLock.locked && <LockNotice message={siteLock.message} />}
           <AuthCard center>
             <EmailVerifyView token={emailVerifyToken} onDone={() => { window.history.replaceState({}, '', '/'); setAuthMode('login'); setSessionExpiredMsg('Email verified — please sign in.'); }}/>
@@ -597,7 +600,7 @@ export default function App() {
       <div className="relative flex h-screen items-center justify-center bg-zinc-950 text-white overflow-hidden">
         {authBackground}
 
-        <div className="relative w-full max-w-[264px] sm:max-w-[296px] mx-4 flex flex-col items-center">
+        <div className="relative w-full max-w-[20.25rem] sm:max-w-[18.5rem] mx-4 flex flex-col items-center" style={{ zoom: authZoom }}>
           {siteLock.locked && <LockNotice message={siteLock.message} />}
           <AuthCard fit={isSignup}>
             <h1 className="mb-4 text-center text-base font-semibold text-white tracking-tight">{isSignup ? 'Create account' : 'Sign in'}</h1>
