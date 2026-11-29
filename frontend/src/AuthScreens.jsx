@@ -4,7 +4,9 @@ import { TermLoading, BrandTile } from './term';
 // Pieces of the logged-out screens that are also shown elsewhere (the admin panel previews them).
 
 // The card behind every logged-out screen (sign in, create account, password reset, email verification…).
-// The V logo sits at the top of each one.
+// The V logo sits at the top of each one. Every version is the same size: the body's min-height is the height
+// of the tallest one (create account) and shorter content is centred vertically in it. Measured in rem, so it
+// scales with the root font size like everything else (mobile has more vertical padding, hence the larger value).
 export function AuthCard({ center = false, children }) {
   return (
     <div data-ascii-quiet className="relative w-full rounded-xl border border-zinc-800/90 bg-zinc-950/70 backdrop-blur-md shadow-2xl shadow-black/60 overflow-hidden">
@@ -14,7 +16,7 @@ export function AuthCard({ center = false, children }) {
           Verumen
         </span>
       </div>
-      <div className={`px-5 py-7 sm:py-5 ${center ? 'text-center' : ''}`}>
+      <div className={`flex flex-col justify-center min-h-[29.75rem] sm:min-h-[28.75rem] px-5 py-7 sm:py-5 ${center ? 'text-center' : ''}`}>
         <BrandTile className="mx-auto mb-3 w-12 h-12 rounded-xl text-2xl" />
         {children}
       </div>

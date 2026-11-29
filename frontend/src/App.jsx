@@ -49,7 +49,7 @@ function LockScreen({ message, onSignOut }) {
   return (
     <div className="relative flex h-screen items-center justify-center bg-zinc-950 text-white overflow-hidden">
       <AuthBackdrop />
-      <div className="relative w-full max-w-sm mx-4">
+      <div className="relative w-full max-w-[264px] sm:max-w-[296px] mx-4">
         <AuthCard center>
           <div className="w-11 h-11 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-400 flex items-center justify-center mx-auto mb-4">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
