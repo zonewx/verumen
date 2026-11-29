@@ -61,6 +61,17 @@ export default function DevShutdown() {
         )}
       </Panel>
 
+      {/* What it does */}
+      <Panel title="What locking does">
+        <ul className="flex flex-col gap-1.5 text-xs text-zinc-400 list-none">
+          <li><span className="font-mono text-zinc-600 mr-2">01</span>The server refuses every request that isn't from a developer account, including admins and moderators.</li>
+          <li><span className="font-mono text-zinc-600 mr-2">02</span>Signed-in users see a "temporarily unavailable" screen with your message. Only developers can sign in.</li>
+          <li><span className="font-mono text-zinc-600 mr-2">03</span>Sign-ups, password resets and shared trade links stop working until you unlock.</li>
+          <li><span className="font-mono text-zinc-600 mr-2">04</span>Every lock and unlock is written to the moderation log.</li>
+          <li><span className="font-mono text-zinc-600 mr-2">05</span>Without the site: in Supabase, open the <span className="font-mono text-zinc-300">site_shutdown</span> table and tick or untick <span className="font-mono text-zinc-300">shutdown</span>. It takes effect within 30 seconds.</li>
+        </ul>
+      </Panel>
+
       {/* Lock / unlock */}
       {state.locked ? (
         <Panel title="Unlock site">
@@ -95,17 +106,6 @@ export default function DevShutdown() {
           </div>
         </Panel>
       )}
-
-      {/* What it does */}
-      <Panel title="What locking does">
-        <ul className="flex flex-col gap-1.5 text-xs text-zinc-400 list-none">
-          <li><span className="font-mono text-zinc-600 mr-2">01</span>The server refuses every request that isn't from a developer account, including admins and moderators.</li>
-          <li><span className="font-mono text-zinc-600 mr-2">02</span>Signed-in users see a "temporarily unavailable" screen with your message. Only developers can sign in.</li>
-          <li><span className="font-mono text-zinc-600 mr-2">03</span>Sign-ups, password resets and shared trade links stop working until you unlock.</li>
-          <li><span className="font-mono text-zinc-600 mr-2">04</span>Every lock and unlock is written to the moderation log.</li>
-          <li><span className="font-mono text-zinc-600 mr-2">05</span>Without the site: in Supabase, open the <span className="font-mono text-zinc-300">site_shutdown</span> table and tick or untick <span className="font-mono text-zinc-300">shutdown</span>. It takes effect within 30 seconds.</li>
-        </ul>
-      </Panel>
     </div>
   );
 }
