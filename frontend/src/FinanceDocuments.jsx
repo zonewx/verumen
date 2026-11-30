@@ -3,39 +3,39 @@ import apiCache from './apiCache';
 import { getToken } from './tokenStore';
 import { flash } from './flash';
 import { Panel, TermLoading, Busy, termBtn, termBtnGo, termBtnDanger, termInput, termLabel } from './term';
-import { useTrades, normalize, isoDay } from './financeData';
+import { isoDay } from './tradeStats';
 
-// Finance → Documents: a private vault for receipts, trade confirmations, statements and the like.
+// Finance → Documents: a private vault for receipts, statements, contracts and the like.
 // Files go to the server (stored privately); opening one asks the server for a link that works for a minute.
 
-const ACCEPT = 'application/pdf,image/png,image/jpeg,image/webp';
-const ACCEPT_TYPES = ACCEPT.split(',');
+// Picked by extension (browsers report .csv and Office types inconsistently); the server checks the contents
+const EXTS = ['pdf', 'png', 'jpg', 'jpeg', 'webp', 'txt', 'csv', 'docx', 'xlsx', 'pptx'];
+const ACCEPT = EXTS.map(e => `.${e}`).join(',');
+const TYPES_LABEL = 'PDF, images, TXT, CSV, Word, Excel, PowerPoint';
+const fileExt = name => (name.match(/\.([a-z0-9]+)$/i)?.[1] || '').toLowerCase();
 const MAX_BYTES = 10 * 1024 * 1024;
 const authHeaders = () => ({ 'Content-Type': 'application/json', ...(getToken() ? { Authorization: `Bearer ${getToken()}` } : {}) });
 
 const fmtBytes = n => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
-const typeTag = mime => (mime === 'application/pdf' ? 'PDF' : (mime || '').replace('image/', '').toUpperCase());
+const TAGS = {
+  'application/pdf': 'PDF', 'text/plain': 'TXT', 'text/csv': 'CSV',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'DOCX',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'XLSX',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'PPTX',
+};
+const typeTag = mime => TAGS[mime] || (mime || '').replace('image/', '').toUpperCase();
+// PDFs, images and plain text open in a browser tab; the rest can only be downloaded
+const canOpen = mime => mime === 'application/pdf' || mime === 'text/plain' || (mime || '').startsWith('image/');
 const readAsDataURL = file => new Promise((resolve, reject) => {
   const r = new FileReader();
   r.onload = () => resolve(r.result); r.onerror = () => reject(r.error);
   r.readAsDataURL(file);
 });
 
-// Picker of the user's trades, newest first ("" = not linked)
-function TradeSelect({ trades, value, onChange, id }) {
-  return (
-    <select id={id} value={value ?? ''} onChange={e => onChange(e.target.value)} className={`${termInput} pr-8`}>
-      <option value="">Not linked to a trade</option>
-      {trades.map(t => <option key={t.id} value={t.id}>{t.name}{t.bought ? ` · bought ${isoDay(t.bought)}` : ''}</option>)}
-    </select>
-  );
-}
-
-function Uploader({ trades, onUploaded, usedBytes, quotaBytes }) {
+function Uploader({ onUploaded, usedBytes, quotaBytes }) {
   const [file, setFile] = useState(null);
   const [name, setName] = useState('');
   const [note, setNote] = useState('');
-  const [tradeId, setTradeId] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [drag, setDrag] = useState(false);
@@ -44,13 +44,13 @@ function Uploader({ trades, onUploaded, usedBytes, quotaBytes }) {
   const pick = f => {
     setError('');
     if (!f) return;
-    if (!ACCEPT_TYPES.includes(f.type)) { setError('Only PDF, PNG, JPEG and WebP files can be uploaded.'); return; }
+    if (!EXTS.includes(fileExt(f.name))) { setError(`Allowed files: ${TYPES_LABEL}. Macro-enabled Office files (.docm, .xlsm) and old .doc/.xls aren't accepted.`); return; }
     if (f.size > MAX_BYTES) { setError('Files can be at most 10 MB.'); return; }
     if (usedBytes + f.size > quotaBytes) { setError('Not enough storage left. Delete some documents first.'); return; }
     setFile(f);
     if (!name) setName(f.name.replace(/\.[^.]+$/, '').slice(0, 120));
   };
-  const reset = () => { setFile(null); setName(''); setNote(''); setTradeId(''); setError(''); if (inputRef.current) inputRef.current.value = ''; };
+  const reset = () => { setFile(null); setName(''); setNote(''); setError(''); if (inputRef.current) inputRef.current.value = ''; };
 
   const upload = async () => {
     if (!file) { setError('Choose a file first.'); return; }
@@ -58,7 +58,7 @@ function Uploader({ trades, onUploaded, usedBytes, quotaBytes }) {
     setBusy(true); setError('');
     try {
       const data = await readAsDataURL(file);
-      const res = await fetch('/api/documents', { method: 'POST', headers: authHeaders(), body: JSON.stringify({ name: name.trim(), note, data, inventoryId: tradeId || null }) });
+      const res = await fetch('/api/documents', { method: 'POST', headers: authHeaders(), body: JSON.stringify({ name: name.trim(), fileName: file.name, note, data }) });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) { setError(d.error || 'Upload failed. Please try again.'); setBusy(false); return; }
       onUploaded(d.document);
@@ -69,7 +69,7 @@ function Uploader({ trades, onUploaded, usedBytes, quotaBytes }) {
   };
 
   return (
-    <Panel title="Upload a document" right={<span className="font-mono">PDF, PNG, JPEG, WebP · max 10 MB</span>}>
+    <Panel title="Upload a document" right={<span className="font-mono hidden sm:inline">{TYPES_LABEL} · max 10 MB</span>}>
       <div className="flex flex-col gap-3">
         <button type="button" onClick={() => inputRef.current?.click()}
           onDragOver={e => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
@@ -88,13 +88,9 @@ function Uploader({ trades, onUploaded, usedBytes, quotaBytes }) {
                 <input id="doc-name" value={name} maxLength={120} onChange={e => setName(e.target.value)} className={termInput} />
               </div>
               <div>
-                <label htmlFor="doc-trade" className={termLabel}>Trade (optional)</label>
-                <TradeSelect id="doc-trade" trades={trades} value={tradeId} onChange={setTradeId} />
+                <label htmlFor="doc-note" className={termLabel}>Note (optional)</label>
+                <input id="doc-note" value={note} maxLength={500} onChange={e => setNote(e.target.value)} placeholder="e.g. 2026 bank statement" className={termInput} />
               </div>
-            </div>
-            <div>
-              <label htmlFor="doc-note" className={termLabel}>Note (optional)</label>
-              <input id="doc-note" value={note} maxLength={500} onChange={e => setNote(e.target.value)} placeholder="e.g. receipt from the seller" className={termInput} />
             </div>
             <div className="flex gap-2">
               <button onClick={upload} disabled={busy} className={`${termBtnGo} px-3 py-1.5`}>{busy ? <Busy label="Uploading" /> : 'Upload'}</button>
@@ -108,11 +104,11 @@ function Uploader({ trades, onUploaded, usedBytes, quotaBytes }) {
   );
 }
 
-function DocRow({ doc, trades, onChange, onDelete }) {
+function DocRow({ doc, onChange, onDelete }) {
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState('');
-  const [form, setForm] = useState({ name: doc.name, note: doc.note, inventoryId: doc.inventoryId ?? '' });
+  const [form, setForm] = useState({ name: doc.name, note: doc.note });
   const [error, setError] = useState('');
 
   const open = async download => {
@@ -129,7 +125,7 @@ function DocRow({ doc, trades, onChange, onDelete }) {
   };
   const save = async () => {
     setBusy('save'); setError('');
-    const res = await fetch(`/api/documents/${doc.id}`, { method: 'PATCH', headers: authHeaders(), body: JSON.stringify({ name: form.name, note: form.note, inventoryId: form.inventoryId || null }) });
+    const res = await fetch(`/api/documents/${doc.id}`, { method: 'PATCH', headers: authHeaders(), body: JSON.stringify({ name: form.name, note: form.note }) });
     const d = await res.json().catch(() => ({}));
     setBusy('');
     if (!res.ok) { setError(d.error || 'Could not save the changes.'); return; }
@@ -151,13 +147,13 @@ function DocRow({ doc, trades, onChange, onDelete }) {
         <span className="flex-1 min-w-0">
           <span className="block text-sm text-zinc-100 truncate" title={doc.name}>{doc.name}</span>
           <span className="block font-mono text-[10px] text-zinc-500 truncate">
-            {isoDay(new Date(doc.createdAt))} · {fmtBytes(doc.size)}{doc.tradeName ? ` · ${doc.tradeName}` : ''}{doc.note ? ` · ${doc.note}` : ''}
+            {isoDay(new Date(doc.createdAt))} · {fmtBytes(doc.size)}{doc.note ? ` · ${doc.note}` : ''}
           </span>
         </span>
         <span className="flex flex-wrap gap-1.5 shrink-0">
-          <button onClick={() => open(false)} disabled={!!busy} className={termBtn}>{busy === 'open' ? <Busy label="Opening" /> : 'Open'}</button>
+          {canOpen(doc.mime) && <button onClick={() => open(false)} disabled={!!busy} className={termBtn}>{busy === 'open' ? <Busy label="Opening" /> : 'Open'}</button>}
           <button onClick={() => open(true)} disabled={!!busy} className={termBtn}>{busy === 'download' ? <Busy label="Download" /> : 'Download'}</button>
-          <button onClick={() => { setEditing(e => !e); setForm({ name: doc.name, note: doc.note, inventoryId: doc.inventoryId ?? '' }); setError(''); }} disabled={!!busy} className={termBtn}>{editing ? 'Close' : 'Edit'}</button>
+          <button onClick={() => { setEditing(e => !e); setForm({ name: doc.name, note: doc.note }); setError(''); }} disabled={!!busy} className={termBtn}>{editing ? 'Close' : 'Edit'}</button>
           {confirm
             ? <><button onClick={remove} disabled={!!busy} className={termBtnDanger}>{busy === 'delete' ? <Busy label="Deleting" className="text-red-300" /> : 'Delete'}</button>
                 <button onClick={() => setConfirm(false)} disabled={!!busy} className={termBtn}>Keep</button></>
@@ -171,10 +167,6 @@ function DocRow({ doc, trades, onChange, onDelete }) {
             <input id={`n-${doc.id}`} value={form.name} maxLength={120} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} className={termInput} />
           </div>
           <div>
-            <label htmlFor={`t-${doc.id}`} className={termLabel}>Trade</label>
-            <TradeSelect id={`t-${doc.id}`} trades={trades} value={form.inventoryId} onChange={v => setForm(f => ({ ...f, inventoryId: v }))} />
-          </div>
-          <div className="sm:col-span-2">
             <label htmlFor={`o-${doc.id}`} className={termLabel}>Note</label>
             <input id={`o-${doc.id}`} value={form.note} maxLength={500} onChange={e => setForm(f => ({ ...f, note: e.target.value }))} className={termInput} />
           </div>
@@ -192,8 +184,6 @@ export default function FinanceDocuments() {
   const [state, setState] = useState(() => apiCache.get('/api/documents'));
   const [loadError, setLoadError] = useState('');
   const [query, setQuery] = useState('');
-  const { items } = useTrades();
-  const trades = normalize(items).sort((a, b) => (b.bought || 0) - (a.bought || 0));
 
   useEffect(() => {
     fetch('/api/documents', { headers: authHeaders() })
@@ -215,29 +205,29 @@ export default function FinanceDocuments() {
   const q = query.trim().toLowerCase();
   const words = q.split(/\s+/).filter(Boolean);
   const shown = state.documents.filter(d => {
-    const hay = `${d.name} ${d.note} ${d.tradeName || ''}`.toLowerCase();
+    const hay = `${d.name} ${d.note}`.toLowerCase();
     return words.every(w => hay.includes(w));
   });
   const pct = Math.min(100, (state.usedBytes / state.quotaBytes) * 100);
 
   return (
     <div className="flex flex-col gap-4">
-      <Uploader trades={trades} usedBytes={state.usedBytes} quotaBytes={state.quotaBytes} onUploaded={doc => update(ds => [doc, ...ds])} />
+      <Uploader usedBytes={state.usedBytes} quotaBytes={state.quotaBytes} onUploaded={doc => update(ds => [doc, ...ds])} />
 
       <Panel title="Your documents" right={<span className="font-mono">{fmtBytes(state.usedBytes)} of {fmtBytes(state.quotaBytes)} used</span>} flush>
         <div className="px-4 py-3 border-b border-zinc-800/90 flex flex-col sm:flex-row sm:items-center gap-3">
-          <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search name, note or trade" className={`${termInput} sm:max-w-xs`} />
+          <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search name or note" className={`${termInput} sm:max-w-xs`} />
           {/* Storage used, as a thin meter */}
           <div className="flex-1 h-1.5 rounded-full bg-zinc-800 overflow-hidden" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} aria-label="Storage used">
             <div className={`h-full rounded-full ${pct > 90 ? 'bg-red-500' : pct > 75 ? 'bg-amber-400' : 'bg-emerald-500'}`} style={{ width: `${pct}%` }} />
           </div>
         </div>
         {shown.length === 0 ? (
-          <p className="px-4 py-8 text-center text-sm text-zinc-500">{state.documents.length ? 'No documents match your search.' : 'No documents yet. Upload receipts, confirmations or statements above. Only you can see them.'}</p>
+          <p className="px-4 py-8 text-center text-sm text-zinc-500">{state.documents.length ? 'No documents match your search.' : 'No documents yet. Upload receipts, statements or contracts above. Only you can see them.'}</p>
         ) : (
           <ul className="divide-y divide-zinc-800/70">
             {shown.map(doc => (
-              <DocRow key={doc.id} doc={doc} trades={trades}
+              <DocRow key={doc.id} doc={doc}
                 onChange={nd => update(ds => ds.map(d => (d.id === nd.id ? nd : d)))}
                 onDelete={id => update(ds => ds.filter(d => d.id !== id))} />
             ))}

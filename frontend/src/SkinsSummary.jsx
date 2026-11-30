@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Panel, TermLoading, termBtn, termBtnGo } from './term';
-import { useTrades, normalize, tradeYears, yearSummary, fmtUSD, fmtSigned, fmtPct, toCSV, downloadFile, isoDay } from './financeData';
+import { useTrades, normalize, tradeYears, yearSummary, fmtUSD, fmtSigned, fmtPct, toCSV, downloadFile, isoDay } from './tradeStats';
 
-// Finance → Yearly summary: what was bought, sold and held in one calendar year, with realised gains and losses.
+// Skins → Yearly summary: what was bought, sold and held in one calendar year, with realised gains and losses.
 // Export as CSV, or print / save as PDF (a clean report opens in a new window).
 
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -69,7 +69,7 @@ function Tile({ label, value, sub, tone = 'text-zinc-100' }) {
 const td = 'px-4 py-2 whitespace-nowrap';
 const tdNum = `${td} text-right font-mono text-xs tabular-nums`;
 
-export default function FinanceSummary({ authUsername }) {
+export default function SkinsSummary({ authUsername }) {
   const { items, error, loading } = useTrades();
   const trades = normalize(items);
   const years = tradeYears(trades);

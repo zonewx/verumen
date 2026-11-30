@@ -783,7 +783,7 @@ export default function App() {
           <Route path="/" element={<Navigate to="/home" replace/>}/>
           <Route path="/home" element={<PageShell {...shellProps}><HomePage authUsername={authUsername}/></PageShell>}/>
           <Route path="/feed" element={<PageShell {...shellProps}><SocialFeed authUsername={authUsername} onViewProfile={u=>navigate(`/user/${u}`)}/></PageShell>}/>
-          <Route path="/finance" element={<Navigate to="/finance/performance" replace/>}/>
+          <Route path="/finance" element={<Navigate to="/finance/documents" replace/>}/>
           <Route path="/finance/:section" element={<PageShell {...shellProps}><Finance authUsername={authUsername}/></PageShell>}/>
           <Route path="/friends" element={<PageShell {...shellProps}><FriendsPage authUsername={authUsername}/></PageShell>}/>
           {/* Developer tools (developer role only; the page itself shows a locked notice to everyone else) */}
@@ -793,6 +793,8 @@ export default function App() {
           <Route path="/skins/overview" element={<PageShell {...shellProps}><CSSkins/></PageShell>}/>
           <Route path="/skins/inventory" element={<PageShell {...shellProps}><CSSkins/></PageShell>}/>
           <Route path="/skins/traderegistry" element={<PageShell {...shellProps}><CSSkins/></PageShell>}/>
+          <Route path="/skins/performance" element={<PageShell {...shellProps}><CSSkins/></PageShell>}/>
+          <Route path="/skins/summary" element={<PageShell {...shellProps}><CSSkins authUsername={authUsername}/></PageShell>}/>
           <Route path="/settings" element={<PageShell {...shellProps}><SettingsPage authUsername={authUsername}/></PageShell>}/>
           {/* The Steam link callback returns here; forward to the user's own edit page, keeping
               the steam_success / steam_error params so the result is shown */}

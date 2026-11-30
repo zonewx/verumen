@@ -11,8 +11,12 @@ const SKINS_SECTIONS = [
   { key: 'overview', label: 'Overview', path: '/skins/overview' },
   { key: 'inventory', label: 'Steam Inventory', path: '/skins/inventory' },
   { key: 'tracker', label: 'Trade Registry', path: '/skins/traderegistry' },
+  { key: 'performance', label: 'Performance', path: '/skins/performance' },
+  { key: 'summary', label: 'Yearly summary', path: '/skins/summary' },
 ];
 import { IconX, IconImage } from './icons';
+import SkinsPerformance from './SkinsPerformance';
+import SkinsSummary from './SkinsSummary';
 
 // Item search: the query is split into words, and a name matches when it contains every word, in any order
 // ("karambit lore" finds "★ Karambit | Lore (Field-Tested)"). An empty query matches everything.
@@ -329,11 +333,13 @@ function SkinCard({ item, onClick, inRegistry, registryId }) {
   );
 }
 
-export default function CSSkins() {
+export default function CSSkins({ authUsername }) {
   const location = useLocation();
   const navigate = useNavigate();
   const tab = location.pathname === '/skins/inventory' ? 'inventory'
     : location.pathname === '/skins/traderegistry' ? 'tracker'
+    : location.pathname === '/skins/performance' ? 'performance'
+    : location.pathname === '/skins/summary' ? 'summary'
     : 'overview';
   const tabPaths = { overview: '/skins/overview', inventory: '/skins/inventory', tracker: '/skins/traderegistry' };
   const setTab = (t) => navigate(tabPaths[t] || '/skins/overview');
@@ -1777,6 +1783,9 @@ const [inventory, setInventory] = useState(() => apiCache.get('/api/cs/inventory
               )}
             </div>
           )}
+
+          {tab === 'performance' && <SkinsPerformance />}
+          {tab === 'summary' && <SkinsSummary authUsername={authUsername} />}
 
         </div>
         </div>

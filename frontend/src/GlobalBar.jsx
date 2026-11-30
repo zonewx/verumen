@@ -32,7 +32,7 @@ function navFor(role) {
     // The Skins pages have their own section list, so this is a plain link
     { id: 'skins', label: 'Skins', path: '/skins/overview', match: p => p.startsWith('/skins') },
     // Reports and records across everything tracked (performance, yearly summary, documents)
-    { id: 'finance', label: 'Finance', path: '/finance/performance', match: p => p.startsWith('/finance') },
+    { id: 'finance', label: 'Finance', path: '/finance/documents', match: p => p.startsWith('/finance') },
   ];
   // The admin panel has its own section list, so its nav entry is a plain link
   if (isAdminRole(role)) items.push({ id: 'admin', label: 'Admin Panel', path: '/adminpanel', match: p => p.startsWith('/adminpanel') || p.startsWith('/developer') });

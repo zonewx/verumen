@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Panel, Stat, TermLoading, termBtn, termBtnGo } from './term';
-import { useTrades, normalize, closedTrades, monthlyRealised, cumulativeRealised, fmtSigned, fmtPct, isoDay } from './financeData';
+import { useTrades, normalize, closedTrades, monthlyRealised, cumulativeRealised, fmtSigned, fmtPct, isoDay } from './tradeStats';
 
-// Finance → Performance: how closed trades have done. Headline numbers, realised P&L per month (gains above the
+// Skins → Performance: how closed trades have done. Headline numbers, realised P&L per month (gains above the
 // zero line, losses below it, so the sign never depends on colour), the running total over time, and the best
 // and worst trades. One time-range control above everything.
 
@@ -211,7 +211,7 @@ function TradeList({ title, trades }) {
   );
 }
 
-export default function FinancePerformance() {
+export default function SkinsPerformance() {
   const { items, error, loading } = useTrades();
   const [range, setRange] = useState('all');
   if (loading) return <Panel title="Performance" flush><TermLoading label="Loading your trades" className="py-12" /></Panel>;

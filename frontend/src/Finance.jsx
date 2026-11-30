@@ -1,21 +1,18 @@
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { Panel } from './term';
-import FinancePerformance from './FinancePerformance';
-import FinanceSummary from './FinanceSummary';
 import FinanceDocuments from './FinanceDocuments';
 
-// Finance: reports and records across what you track (today: the skins trade registry). Each section lives at
-// /finance/<key> and is listed on the left, like the Skins and Admin pages. Add a section by adding it here.
+// Finance: private capital management, kept separate from Skins (the skin-trade reports live under Skins).
+// Each section lives at /finance/<key> and is listed on the left, like the Skins and Admin pages. Add a section
+// by adding it here.
 const SECTIONS = [
-  { key: 'performance', label: 'Performance', Component: FinancePerformance },
-  { key: 'summary', label: 'Yearly summary', Component: FinanceSummary },
   { key: 'documents', label: 'Documents', Component: FinanceDocuments },
 ];
 
 export default function Finance({ authUsername }) {
   const { section } = useParams();
   const current = SECTIONS.find(s => s.key === section);
-  if (!current) return <Navigate to="/finance/performance" replace />;
+  if (!current) return <Navigate to="/finance/documents" replace />;
   const { Component } = current;
 
   return (

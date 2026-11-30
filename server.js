@@ -2636,34 +2636,50 @@ app.post('/api/admin/settings', requireAdmin, async (req, res) => {
 });
 
 // ── Documents ───────────────────────────────────────────────────────────────
-// Private file vault (Finance → Documents): receipts, trade confirmations, statements. Files live in the private
+// Private file vault (Finance → Documents): receipts, statements, contracts. Files live in the private
 // Supabase Storage bucket "documents" under <user id>/<random id>; the documents table holds the metadata. Only
 // the server touches either (service role); users get a short-lived signed link to open or download a file.
 const DOCS_BUCKET = 'documents';
 const DOC_MAX_BYTES = 10 * 1024 * 1024;        // per file
 const DOC_QUOTA_BYTES = 100 * 1024 * 1024;     // per user
 const DOC_MAX_COUNT = 500;                     // per user
-// Accepted types, each checked against the file's first bytes (the declared type alone can be faked)
-const DOC_TYPES = {
-  'application/pdf': b => b.slice(0, 5).toString('latin1') === '%PDF-',
-  'image/png':  b => b.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
-  'image/jpeg': b => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
-  'image/webp': b => b.slice(0, 4).toString('latin1') === 'RIFF' && b.slice(8, 12).toString('latin1') === 'WEBP',
+// Accepted types, picked by the file's extension and then checked against its contents (an extension or a
+// declared type alone can be faked). Never accepted: anything a browser could run (HTML, SVG, JS), executables,
+// macro-enabled Office files and legacy .doc/.xls. Files are only ever visible to the person who uploaded them.
+const OOXML = {
+  docx: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'word/document.xml'],
+  xlsx: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'xl/workbook.xml'],
+  pptx: ['application/vnd.openxmlformats-officedocument.presentationml.presentation', 'ppt/presentation.xml'],
 };
+// Plain text: no NUL or other binary control bytes (tab, newlines, form feed and escape are fine). Allows UTF-8
+// as well as older single-byte encodings, so a Windows-saved .txt with å/ä/ö still passes.
+const isPlainText = b => { for (const x of b) if (x < 0x09 || (x > 0x0d && x < 0x20 && x !== 0x1b)) return false; return true; };
+// Office files are ZIP archives; the part names sit uncompressed in the archive, so they can be checked directly.
+// Macros (vbaProject.bin / vbaData.xml) and ActiveX controls are refused even when the file is named .docx/.xlsx.
+const isOoxml = (b, mainPart) => {
+  if (!b.slice(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]))) return false;
+  const names = b.toString('latin1');
+  if (!names.includes('[Content_Types].xml') || !names.includes(mainPart)) return false;
+  return !/vbaProject\.bin|vbaData\.xml|activeX/i.test(names);
+};
+const DOC_TYPES = {
+  pdf:  { mime: 'application/pdf', check: b => b.slice(0, 5).toString('latin1') === '%PDF-' },
+  png:  { mime: 'image/png',  check: b => b.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) },
+  jpg:  { mime: 'image/jpeg', check: b => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
+  webp: { mime: 'image/webp', check: b => b.slice(0, 4).toString('latin1') === 'RIFF' && b.slice(8, 12).toString('latin1') === 'WEBP' },
+  txt:  { mime: 'text/plain', check: isPlainText },
+  csv:  { mime: 'text/csv',   check: isPlainText },
+  ...Object.fromEntries(Object.entries(OOXML).map(([ext, [mime, part]]) => [ext, { mime, check: b => isOoxml(b, part) }])),
+};
+DOC_TYPES.jpeg = DOC_TYPES.jpg;
+// File extension to put back on downloads (names are stored without one)
+const DOC_EXT = Object.fromEntries(Object.entries(DOC_TYPES).filter(([ext]) => ext !== 'jpeg').map(([ext, t]) => [t.mime, ext]));
+const DOC_TYPES_ERROR = 'Allowed files: PDF, PNG, JPEG, WebP, TXT, CSV, Word (.docx), Excel (.xlsx) and PowerPoint (.pptx).';
 const isUuid = v => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(v));
 const cleanDocName = v => String(v || '').replace(/[\u0000-\u001f\u007f/\\]/g, '').trim().slice(0, 120);
 const formatDoc = d => ({
   id: d.id, name: d.name, mime: d.mime, size: d.size_bytes, note: d.note || '', createdAt: d.created_at,
-  inventoryId: d.inventory_id ?? null, tradeName: d.cs_inventory?.skin_name || null,
 });
-// Checks a trade id belongs to this user; returns the id (number) or null for "no trade"
-async function ownTradeId(userId, raw) {
-  if (raw === null || raw === undefined || raw === '') return { id: null };
-  const id = Number(raw);
-  if (!Number.isInteger(id) || id <= 0) return { error: 'Invalid trade.' };
-  const { data } = await db.from('cs_inventory').select('id').eq('id', id).eq('user_id', userId).maybeSingle();
-  return data ? { id } : { error: 'Trade not found.' };
-}
 async function removeUserDocuments(userId) {
   try {
     const { data: rows } = await db.from('documents').select('storage_path').eq('user_id', userId);
@@ -2674,7 +2690,7 @@ async function removeUserDocuments(userId) {
 
 app.get('/api/documents', requireUser, async (req, res) => {
   const { data, error } = await db.from('documents')
-    .select('id, name, mime, size_bytes, note, created_at, inventory_id, cs_inventory(skin_name)')
+    .select('id, name, mime, size_bytes, note, created_at')
     .eq('user_id', req.user.id).order('created_at', { ascending: false });
   if (error) return res.status(500).json({ error: 'Could not load your documents.' });
   const docs = (data || []).map(formatDoc);
@@ -2682,20 +2698,22 @@ app.get('/api/documents', requireUser, async (req, res) => {
 });
 
 app.post('/api/documents', requireUser, userRateLimit(20, 60 * 1000, 'doc-upload'), largeJson, async (req, res) => {
-  const { name, data: dataUrl, note, inventoryId } = req.body || {};
+  const { name, fileName, data: dataUrl, note } = req.body || {};
   if (typeof dataUrl !== 'string') return res.status(400).json({ error: 'Choose a file to upload.' });
-  const m = dataUrl.match(/^data:([a-z]+\/[a-z0-9.+-]+);base64,/i);
-  const mime = m?.[1]?.toLowerCase();
-  if (!mime || !DOC_TYPES[mime]) return res.status(400).json({ error: 'Only PDF, PNG, JPEG and WebP files can be uploaded.' });
+  // The type comes from the file's extension (browsers report .csv and Office types inconsistently)
+  const ext = String(fileName || '').toLowerCase().match(/\.([a-z0-9]+)$/)?.[1];
+  const type = ext && Object.hasOwn(DOC_TYPES, ext) ? DOC_TYPES[ext] : null;
+  if (!type) return res.status(400).json({ error: DOC_TYPES_ERROR });
+  const m = dataUrl.match(/^data:[^;,]*;base64,/i);
+  if (!m) return res.status(400).json({ error: 'Choose a file to upload.' });
   const buf = Buffer.from(dataUrl.slice(m[0].length), 'base64');
   if (!buf.length) return res.status(400).json({ error: 'The file is empty.' });
   if (buf.length > DOC_MAX_BYTES) return res.status(400).json({ error: 'Files can be at most 10 MB.' });
-  if (!DOC_TYPES[mime](buf)) return res.status(400).json({ error: "The file's contents don't match its type." });
+  if (!type.check(buf)) return res.status(400).json({ error: OOXML[ext] ? "This file isn't a plain Office document, or it contains macros. Save it as a normal .docx/.xlsx/.pptx and try again." : "The file's contents don't match its type." });
+  const mime = type.mime;
   const docName = cleanDocName(name);
   if (!docName) return res.status(400).json({ error: 'Give the document a name.' });
   if (note !== undefined && (typeof note !== 'string' || note.length > 500)) return res.status(400).json({ error: 'Notes can be at most 500 characters.' });
-  const trade = await ownTradeId(req.user.id, inventoryId);
-  if (trade.error) return res.status(400).json({ error: trade.error });
 
   const { data: existing, error: usageErr } = await db.from('documents').select('size_bytes').eq('user_id', req.user.id);
   if (usageErr) return res.status(500).json({ error: 'Could not check your storage. Is the documents table set up?' });
@@ -2707,8 +2725,8 @@ app.post('/api/documents', requireUser, userRateLimit(20, 60 * 1000, 'doc-upload
   const { error: upErr } = await db.storage.from(DOCS_BUCKET).upload(storagePath, buf, { contentType: mime, upsert: false });
   if (upErr) { log.error('document upload failed', { error: upErr.message }); return res.status(500).json({ error: 'Could not store the file. Please try again.' }); }
   const { data: row, error: insErr } = await db.from('documents')
-    .insert({ user_id: req.user.id, name: docName, mime, size_bytes: buf.length, storage_path: storagePath, note: (note || '').trim(), inventory_id: trade.id })
-    .select('id, name, mime, size_bytes, note, created_at, inventory_id, cs_inventory(skin_name)').single();
+    .insert({ user_id: req.user.id, name: docName, mime, size_bytes: buf.length, storage_path: storagePath, note: (note || '').trim() })
+    .select('id, name, mime, size_bytes, note, created_at').single();
   if (insErr) {
     await db.storage.from(DOCS_BUCKET).remove([storagePath]).catch(() => {});
     return res.status(500).json({ error: 'Could not save the document. Please try again.' });
@@ -2719,9 +2737,12 @@ app.post('/api/documents', requireUser, userRateLimit(20, 60 * 1000, 'doc-upload
 // Short-lived link to open (or, with ?download=1, download) one of your own documents
 app.get('/api/documents/:id/url', requireUser, async (req, res) => {
   if (!isUuid(req.params.id)) return res.status(404).json({ error: 'Document not found.' });
-  const { data: doc } = await db.from('documents').select('name, storage_path').eq('id', req.params.id).eq('user_id', req.user.id).maybeSingle();
+  const { data: doc } = await db.from('documents').select('name, mime, storage_path').eq('id', req.params.id).eq('user_id', req.user.id).maybeSingle();
   if (!doc) return res.status(404).json({ error: 'Document not found.' });
-  const opts = req.query.download === '1' ? { download: doc.name } : undefined;
+  // Only PDFs, images and plain text open in the browser; everything else is always a download
+  const viewable = doc.mime === 'application/pdf' || doc.mime === 'text/plain' || doc.mime.startsWith('image/');
+  const ext = DOC_EXT[doc.mime];
+  const opts = req.query.download === '1' || !viewable ? { download: ext ? `${doc.name}.${ext}` : doc.name } : undefined;
   const { data, error } = await db.storage.from(DOCS_BUCKET).createSignedUrl(doc.storage_path, 60, opts);
   if (error || !data?.signedUrl) return res.status(500).json({ error: 'Could not open the document.' });
   res.json({ url: data.signedUrl });
@@ -2729,14 +2750,13 @@ app.get('/api/documents/:id/url', requireUser, async (req, res) => {
 
 app.patch('/api/documents/:id', requireUser, async (req, res) => {
   if (!isUuid(req.params.id)) return res.status(404).json({ error: 'Document not found.' });
-  const { name, note, inventoryId } = req.body || {};
+  const { name, note } = req.body || {};
   const update = {};
   if (name !== undefined) { const n = cleanDocName(name); if (!n) return res.status(400).json({ error: 'Give the document a name.' }); update.name = n; }
   if (note !== undefined) { if (typeof note !== 'string' || note.length > 500) return res.status(400).json({ error: 'Notes can be at most 500 characters.' }); update.note = note.trim(); }
-  if (inventoryId !== undefined) { const t = await ownTradeId(req.user.id, inventoryId); if (t.error) return res.status(400).json({ error: t.error }); update.inventory_id = t.id; }
   if (!Object.keys(update).length) return res.status(400).json({ error: 'Nothing to change.' });
   const { data, error } = await db.from('documents').update(update).eq('id', req.params.id).eq('user_id', req.user.id)
-    .select('id, name, mime, size_bytes, note, created_at, inventory_id, cs_inventory(skin_name)').maybeSingle();
+    .select('id, name, mime, size_bytes, note, created_at').maybeSingle();
   if (error) return res.status(500).json({ error: 'Could not save the changes.' });
   if (!data) return res.status(404).json({ error: 'Document not found.' });
   res.json({ document: formatDoc(data) });

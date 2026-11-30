@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import apiCache from './apiCache';
 import { getToken } from './tokenStore';
 
-// Shared data for the Finance pages (yearly summary, performance). Built from the trade registry
+// Shared data for the Skins report pages (yearly summary, performance). Built from the trade registry
 // (/api/cs/inventory, warmed at sign-in), so it starts from the cache and refreshes in the background.
 // All prices are USD, exactly as the user entered them.
 
