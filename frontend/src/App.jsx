@@ -18,6 +18,7 @@ const ProfileEditPage = lazy(() => import('./ProfileEditPage'));
 const AdminPanel = lazy(() => import('./AdminPanel'));
 const ModeratorPanel = lazy(() => import('./ModeratorPanel'));
 const SocialFeed = lazy(() => import('./SocialFeed'));
+const HomePage = lazy(() => import('./HomePage'));
 const FriendsPage = lazy(() => import('./FriendsPage'));
 const DevTools = lazy(() => import('./DevTools'));
 const SettingsPage = lazy(() => import('./SettingsPage'));
@@ -418,7 +419,7 @@ export default function App() {
   };
 
   const handleNavigate = (dest, param = null) => {
-    const map = { home:'/', skins:'/skins/overview', social:'/feed', friends:'/friends', profile:'/user', admin:'/adminpanel', moderator:'/moderatorpanel' };
+    const map = { home:'/home', skins:'/skins/overview', social:'/feed', friends:'/friends', profile:'/user', admin:'/adminpanel', moderator:'/moderatorpanel' };
     if (dest === 'view-profile' && param) navigate(`/user/${param}`);
     else navigate(map[dest] || '/');
   };
@@ -777,8 +778,9 @@ export default function App() {
       <div className="flex-1 overflow-hidden">
         <Suspense fallback={null}>
         <Routes>
-          <Route path="/" element={<Navigate to="/feed" replace/>}/>
-          <Route path="/home" element={<Navigate to="/feed" replace/>}/>
+          {/* Home is where you land after signing in */}
+          <Route path="/" element={<Navigate to="/home" replace/>}/>
+          <Route path="/home" element={<PageShell {...shellProps}><HomePage authUsername={authUsername}/></PageShell>}/>
           <Route path="/feed" element={<PageShell {...shellProps}><SocialFeed authUsername={authUsername} onViewProfile={u=>navigate(`/user/${u}`)}/></PageShell>}/>
           <Route path="/friends" element={<PageShell {...shellProps}><FriendsPage authUsername={authUsername}/></PageShell>}/>
           {/* Developer tools (developer role only; the page itself shows a locked notice to everyone else) */}

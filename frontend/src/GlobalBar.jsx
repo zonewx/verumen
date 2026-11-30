@@ -27,6 +27,7 @@ const Icons = {
 // when it's the active section.
 function navFor(role) {
   const items = [
+    { id: 'home', label: 'Home', path: '/home', match: p => p === '/home' || p === '/' },
     { id: 'feed', label: 'Feed', path: '/feed', match: p => p === '/feed' },
     // The Skins pages have their own section list, so this is a plain link
     { id: 'skins', label: 'Skins', path: '/skins/overview', match: p => p.startsWith('/skins') },
@@ -127,7 +128,7 @@ export default function GlobalBar({ authUsername, onLogout, userRole, searchInpu
         {/* Mobile menu button (nav doesn't fit below lg) */}
         <button onClick={() => toggle('mobile')} aria-label="Menu" aria-expanded={open === 'mobile'} className={`lg:hidden -ml-2 ${iconBtn(open === 'mobile')}`}>{Icons.menu}</button>
 
-        <button onClick={() => go('/feed')} aria-label="Verumen home" className={`mr-5 rounded-md ${focusRing}`}>
+        <button onClick={() => go('/home')} aria-label="Verumen home" className={`mr-5 rounded-md ${focusRing}`}>
           <BrandMark />
         </button>
 
