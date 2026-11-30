@@ -151,13 +151,13 @@ function DocRow({ doc, onChange, onDelete }) {
         <span className="flex-1 min-w-0">
           <span className="block text-sm text-zinc-100 truncate" title={doc.name}>{doc.name}</span>
           <span className="block font-mono text-[10px] text-zinc-500 truncate">
-            {isoDay(new Date(doc.createdAt))} · {fmtBytes(doc.size)}{doc.note ? ` · ${doc.note}` : ''}
+            {isoDay(new Date(doc.createdAt))}{doc.updatedAt ? ` · edited ${isoDay(new Date(doc.updatedAt))}` : ''} · {fmtBytes(doc.size)}{doc.note ? ` · ${doc.note}` : ''}
           </span>
         </span>
         <span className="flex flex-wrap gap-1.5 shrink-0">
           {canOpen(doc.mime) && <button onClick={() => setViewing(true)} disabled={!!busy} className={termBtn}>Open</button>}
           <button onClick={download} disabled={!!busy} className={termBtn}>{busy === 'download' ? <Busy label="Download" /> : 'Download'}</button>
-          <button onClick={() => { setEditing(e => !e); setForm({ name: doc.name, note: doc.note }); setError(''); }} disabled={!!busy} className={termBtn}>{editing ? 'Close' : 'Edit'}</button>
+          <button onClick={() => { setEditing(e => !e); setForm({ name: doc.name, note: doc.note }); setError(''); }} disabled={!!busy} className={termBtn}>{editing ? 'Close' : 'Details'}</button>
           {confirm
             ? <><button onClick={remove} disabled={!!busy} className={termBtnDanger}>{busy === 'delete' ? <Busy label="Deleting" className="text-red-300" /> : 'Delete'}</button>
                 <button onClick={() => setConfirm(false)} disabled={!!busy} className={termBtn}>Keep</button></>
@@ -180,7 +180,7 @@ function DocRow({ doc, onChange, onDelete }) {
         </div>
       )}
       {error && <p role="alert" className="mt-2 font-mono text-[11px] text-red-400">{error}</p>}
-      {viewing && <DocViewer doc={doc} getUrl={viewUrl} onDownload={download} onClose={closeViewer} />}
+      {viewing && <DocViewer doc={doc} getUrl={viewUrl} onDownload={download} onSaved={onChange} onClose={closeViewer} />}
     </li>
   );
 }
@@ -199,7 +199,7 @@ export default function FinanceDocuments() {
 
   const update = fn => setState(s => {
     const documents = fn(s.documents);
-    const next = { ...s, documents, usedBytes: documents.reduce((n, d) => n + (d.size || 0), 0) };
+    const next = { ...s, documents, usedBytes: documents.reduce((n, d) => n + (d.size || 0) + (d.prevSize || 0), 0) }; // kept previous versions count too
     apiCache.set('/api/documents', next);
     return next;
   });

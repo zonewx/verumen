@@ -279,6 +279,7 @@ const LARGE_BODY_ROUTES = [
   ['PUT',  /^\/api\/users\/[^/]+\/profile$/],
   ['POST', /^\/api\/activity\/screenshot$/],
   ['POST', /^\/api\/documents$/],
+  ['PUT',  /^\/api\/documents\/[^/]+\/content$/],
 ];
 const smallJson = express.json({ limit: '100kb' });
 const largeJson = express.json({ limit: '20mb' });
@@ -2677,24 +2678,30 @@ const DOC_EXT = Object.fromEntries(Object.entries(DOC_TYPES).filter(([ext]) => e
 const DOC_TYPES_ERROR = 'Allowed files: PDF, PNG, JPEG, WebP, TXT, CSV, Word (.docx), Excel (.xlsx) and PowerPoint (.pptx).';
 const isUuid = v => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(v));
 const cleanDocName = v => String(v || '').replace(/[\u0000-\u001f\u007f/\\]/g, '').trim().slice(0, 120);
+// Columns the API returns. Text and CSV files can be edited in the viewer. Each save keeps the version before it
+// (prev_storage_path / prev_size_bytes), and that copy counts towards the storage quota.
+const DOC_COLS = 'id, name, mime, size_bytes, note, created_at, updated_at, prev_size_bytes, prev_storage_path';
+const DOC_EDITABLE = new Set(['text/plain', 'text/csv']);
 const formatDoc = d => ({
   id: d.id, name: d.name, mime: d.mime, size: d.size_bytes, note: d.note || '', createdAt: d.created_at,
+  updatedAt: d.updated_at || null, prevSize: d.prev_storage_path ? (d.prev_size_bytes || 0) : 0, hasPrevious: !!d.prev_storage_path,
 });
+const docBytes = rows => (rows || []).reduce((n, r) => n + (r.size_bytes || 0) + (r.prev_size_bytes || 0), 0);
 async function removeUserDocuments(userId) {
   try {
-    const { data: rows } = await db.from('documents').select('storage_path').eq('user_id', userId);
-    const paths = (rows || []).map(r => r.storage_path);
+    const { data: rows } = await db.from('documents').select('storage_path, prev_storage_path').eq('user_id', userId);
+    const paths = (rows || []).flatMap(r => [r.storage_path, r.prev_storage_path]).filter(Boolean);
     for (let i = 0; i < paths.length; i += 100) await db.storage.from(DOCS_BUCKET).remove(paths.slice(i, i + 100));
   } catch (e) { log.warn('document cleanup failed', { userId, error: e.message }); }
 }
 
 app.get('/api/documents', requireUser, async (req, res) => {
   const { data, error } = await db.from('documents')
-    .select('id, name, mime, size_bytes, note, created_at')
+    .select(DOC_COLS)
     .eq('user_id', req.user.id).order('created_at', { ascending: false });
   if (error) return res.status(500).json({ error: 'Could not load your documents.' });
   const docs = (data || []).map(formatDoc);
-  res.json({ documents: docs, usedBytes: docs.reduce((n, d) => n + (d.size || 0), 0), quotaBytes: DOC_QUOTA_BYTES, maxFileBytes: DOC_MAX_BYTES });
+  res.json({ documents: docs, usedBytes: docs.reduce((n, d) => n + d.size + d.prevSize, 0), quotaBytes: DOC_QUOTA_BYTES, maxFileBytes: DOC_MAX_BYTES });
 });
 
 app.post('/api/documents', requireUser, userRateLimit(20, 60 * 1000, 'doc-upload'), largeJson, async (req, res) => {
@@ -2715,10 +2722,10 @@ app.post('/api/documents', requireUser, userRateLimit(20, 60 * 1000, 'doc-upload
   if (!docName) return res.status(400).json({ error: 'Give the document a name.' });
   if (note !== undefined && (typeof note !== 'string' || note.length > 500)) return res.status(400).json({ error: 'Notes can be at most 500 characters.' });
 
-  const { data: existing, error: usageErr } = await db.from('documents').select('size_bytes').eq('user_id', req.user.id);
+  const { data: existing, error: usageErr } = await db.from('documents').select('size_bytes, prev_size_bytes').eq('user_id', req.user.id);
   if (usageErr) return res.status(500).json({ error: 'Could not check your storage. Is the documents table set up?' });
   if ((existing || []).length >= DOC_MAX_COUNT) return res.status(400).json({ error: `You can keep up to ${DOC_MAX_COUNT} documents.` });
-  const used = (existing || []).reduce((n, r) => n + (r.size_bytes || 0), 0);
+  const used = docBytes(existing);
   if (used + buf.length > DOC_QUOTA_BYTES) return res.status(400).json({ error: 'Not enough storage left (100 MB per account). Delete some documents first.' });
 
   const storagePath = `${req.user.id}/${crypto.randomUUID()}`;
@@ -2726,7 +2733,7 @@ app.post('/api/documents', requireUser, userRateLimit(20, 60 * 1000, 'doc-upload
   if (upErr) { log.error('document upload failed', { error: upErr.message }); return res.status(500).json({ error: 'Could not store the file. Please try again.' }); }
   const { data: row, error: insErr } = await db.from('documents')
     .insert({ user_id: req.user.id, name: docName, mime, size_bytes: buf.length, storage_path: storagePath, note: (note || '').trim() })
-    .select('id, name, mime, size_bytes, note, created_at').single();
+    .select(DOC_COLS).single();
   if (insErr) {
     await db.storage.from(DOCS_BUCKET).remove([storagePath]).catch(() => {});
     return res.status(500).json({ error: 'Could not save the document. Please try again.' });
@@ -2756,17 +2763,75 @@ app.patch('/api/documents/:id', requireUser, async (req, res) => {
   if (note !== undefined) { if (typeof note !== 'string' || note.length > 500) return res.status(400).json({ error: 'Notes can be at most 500 characters.' }); update.note = note.trim(); }
   if (!Object.keys(update).length) return res.status(400).json({ error: 'Nothing to change.' });
   const { data, error } = await db.from('documents').update(update).eq('id', req.params.id).eq('user_id', req.user.id)
-    .select('id, name, mime, size_bytes, note, created_at').maybeSingle();
+    .select(DOC_COLS).maybeSingle();
   if (error) return res.status(500).json({ error: 'Could not save the changes.' });
   if (!data) return res.status(404).json({ error: 'Document not found.' });
   res.json({ document: formatDoc(data) });
 });
 
+// Save edited contents of a text or CSV document. The new text goes to a fresh storage object; the version
+// before it is kept as the previous version (replacing the older one), so a bad save can be undone.
+app.put('/api/documents/:id/content', requireUser, userRateLimit(30, 60 * 1000, 'doc-edit'), largeJson, async (req, res) => {
+  if (!isUuid(req.params.id)) return res.status(404).json({ error: 'Document not found.' });
+  const { text } = req.body || {};
+  if (typeof text !== 'string') return res.status(400).json({ error: 'Nothing to save.' });
+  const { data: doc } = await db.from('documents').select('id, mime, size_bytes, storage_path, prev_storage_path, prev_size_bytes')
+    .eq('id', req.params.id).eq('user_id', req.user.id).maybeSingle();
+  if (!doc) return res.status(404).json({ error: 'Document not found.' });
+  if (!DOC_EDITABLE.has(doc.mime)) return res.status(400).json({ error: 'Only text and CSV documents can be edited.' });
+  // Saved as UTF-8; CSV gets a byte-order mark so Excel reads å/ä/ö correctly
+  const body = doc.mime === 'text/csv' && !text.startsWith('\uFEFF') ? `\uFEFF${text}` : text;
+  const buf = Buffer.from(body, 'utf8');
+  if (buf.length > DOC_MAX_BYTES) return res.status(400).json({ error: 'Files can be at most 10 MB.' });
+  if (!isPlainText(buf)) return res.status(400).json({ error: "The text contains control characters that can't be saved." });
+
+  // Quota after the save: the current version becomes the previous one, the older previous one is dropped
+  const { data: all, error: usageErr } = await db.from('documents').select('size_bytes, prev_size_bytes').eq('user_id', req.user.id);
+  if (usageErr) return res.status(500).json({ error: 'Could not check your storage.' });
+  if (docBytes(all) - (doc.prev_storage_path ? doc.prev_size_bytes || 0 : 0) + buf.length > DOC_QUOTA_BYTES) {
+    return res.status(400).json({ error: 'Not enough storage left (100 MB per account). Delete some documents first.' });
+  }
+
+  const newPath = `${req.user.id}/${crypto.randomUUID()}`;
+  const { error: upErr } = await db.storage.from(DOCS_BUCKET).upload(newPath, buf, { contentType: doc.mime, upsert: false });
+  if (upErr) { log.error('document save failed', { error: upErr.message }); return res.status(500).json({ error: 'Could not save the file. Please try again.' }); }
+  // Only applies if nobody saved in between (storage_path unchanged), so two quick saves can't lose a version
+  const { data: row, error: updErr } = await db.from('documents')
+    .update({ storage_path: newPath, size_bytes: buf.length, prev_storage_path: doc.storage_path, prev_size_bytes: doc.size_bytes, updated_at: new Date().toISOString() })
+    .eq('id', doc.id).eq('user_id', req.user.id).eq('storage_path', doc.storage_path)
+    .select(DOC_COLS).maybeSingle();
+  if (updErr || !row) {
+    await db.storage.from(DOCS_BUCKET).remove([newPath]).catch(() => {});
+    return res.status(updErr ? 500 : 409).json({ error: updErr ? 'Could not save the file. Please try again.' : 'The document changed while you were editing. Reopen it and try again.' });
+  }
+  if (doc.prev_storage_path) {
+    const { error: rmErr } = await db.storage.from(DOCS_BUCKET).remove([doc.prev_storage_path]);
+    if (rmErr) log.warn('old document version not removed', { path: doc.prev_storage_path, error: rmErr.message });
+  }
+  res.json({ document: formatDoc(row) });
+});
+
+// Swap the current and previous versions (so restoring twice switches back)
+app.post('/api/documents/:id/restore', requireUser, userRateLimit(30, 60 * 1000, 'doc-edit'), async (req, res) => {
+  if (!isUuid(req.params.id)) return res.status(404).json({ error: 'Document not found.' });
+  const { data: doc } = await db.from('documents').select('id, size_bytes, storage_path, prev_storage_path, prev_size_bytes')
+    .eq('id', req.params.id).eq('user_id', req.user.id).maybeSingle();
+  if (!doc) return res.status(404).json({ error: 'Document not found.' });
+  if (!doc.prev_storage_path) return res.status(400).json({ error: 'There is no previous version.' });
+  const { data: row, error } = await db.from('documents')
+    .update({ storage_path: doc.prev_storage_path, size_bytes: doc.prev_size_bytes, prev_storage_path: doc.storage_path, prev_size_bytes: doc.size_bytes, updated_at: new Date().toISOString() })
+    .eq('id', doc.id).eq('user_id', req.user.id).eq('storage_path', doc.storage_path)
+    .select(DOC_COLS).maybeSingle();
+  if (error) return res.status(500).json({ error: 'Could not restore the previous version.' });
+  if (!row) return res.status(409).json({ error: 'The document changed in the meantime. Reopen it and try again.' });
+  res.json({ document: formatDoc(row) });
+});
+
 app.delete('/api/documents/:id', requireUser, async (req, res) => {
   if (!isUuid(req.params.id)) return res.status(404).json({ error: 'Document not found.' });
-  const { data: doc } = await db.from('documents').select('id, storage_path').eq('id', req.params.id).eq('user_id', req.user.id).maybeSingle();
+  const { data: doc } = await db.from('documents').select('id, storage_path, prev_storage_path').eq('id', req.params.id).eq('user_id', req.user.id).maybeSingle();
   if (!doc) return res.status(404).json({ error: 'Document not found.' });
-  const { error: rmErr } = await db.storage.from(DOCS_BUCKET).remove([doc.storage_path]);
+  const { error: rmErr } = await db.storage.from(DOCS_BUCKET).remove([doc.storage_path, doc.prev_storage_path].filter(Boolean));
   if (rmErr) return res.status(500).json({ error: 'Could not delete the file. Please try again.' });
   await db.from('documents').delete().eq('id', doc.id);
   res.json({ success: true });
