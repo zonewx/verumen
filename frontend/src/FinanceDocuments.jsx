@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import DocViewer from './DocViewer';
 import apiCache from './apiCache';
 import { getToken } from './tokenStore';
@@ -105,14 +106,14 @@ function Uploader({ onUploaded, usedBytes, quotaBytes }) {
   );
 }
 
-function DocRow({ doc, onChange, onDelete }) {
+function DocRow({ doc, autoOpen = false, onChange, onDelete, onViewerClosed }) {
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState('');
   const [form, setForm] = useState({ name: doc.name, note: doc.note });
   const [error, setError] = useState('');
 
-  const [viewing, setViewing] = useState(false);
+  const [viewing, setViewing] = useState(autoOpen);
   // A fresh one-minute signed link from the server (?download=1 makes it save as a file)
   const signedUrl = useCallback(async (download = false) => {
     const res = await fetch(`/api/documents/${doc.id}/url${download ? '?download=1' : ''}`, { headers: authHeaders() });
@@ -121,7 +122,7 @@ function DocRow({ doc, onChange, onDelete }) {
     return d.url;
   }, [doc.id]);
   const viewUrl = useCallback(() => signedUrl(false), [signedUrl]);
-  const closeViewer = useCallback(() => setViewing(false), []);
+  const closeViewer = useCallback(() => { setViewing(false); onViewerClosed?.(); }, [onViewerClosed]);
   const download = async () => {
     setBusy('download'); setError('');
     try { window.location.href = await signedUrl(true); } catch (e) { setError(e.message); }
@@ -188,7 +189,11 @@ function DocRow({ doc, onChange, onDelete }) {
 export default function FinanceDocuments() {
   const [state, setState] = useState(() => apiCache.get('/api/documents'));
   const [loadError, setLoadError] = useState('');
-  const [query, setQuery] = useState('');
+  // ?q= pre-fills the search and ?open=<id> opens that document in the viewer (links from Home's search)
+  const [params, setParams] = useSearchParams();
+  const [query, setQuery] = useState(() => params.get('q') || '');
+  const [openId] = useState(() => params.get('open'));
+  const clearOpen = useCallback(() => { if (params.has('open')) setParams({}, { replace: true }); }, [params, setParams]);
 
   useEffect(() => {
     fetch('/api/documents', { headers: authHeaders() })
@@ -232,7 +237,7 @@ export default function FinanceDocuments() {
         ) : (
           <ul className="divide-y divide-zinc-800/70">
             {shown.map(doc => (
-              <DocRow key={doc.id} doc={doc}
+              <DocRow key={doc.id} doc={doc} autoOpen={doc.id === openId} onViewerClosed={clearOpen}
                 onChange={nd => update(ds => ds.map(d => (d.id === nd.id ? nd : d)))}
                 onDelete={id => update(ds => ds.filter(d => d.id !== id))} />
             ))}

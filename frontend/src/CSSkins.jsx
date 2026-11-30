@@ -352,8 +352,13 @@ export default function CSSkins({ authUsername }) {
   const [invSearch, setInvSearch] = useState('');
 const [inventory, setInventory] = useState(() => apiCache.get('/api/cs/inventory') || []);
   const [pnl, setPnl] = useState(() => apiCache.get('/api/cs/pnl'));
-  const [showAddForm, setShowAddForm] = useState(false);
-  const [addModalTab, setAddModalTab] = useState('inventory');
+  // ?add=1 (e.g. "Add trade" on Home) opens the add dialog at its first step
+  const [openAddOnLoad] = useState(() => new URLSearchParams(location.search).get('add') === '1');
+  const [showAddForm, setShowAddForm] = useState(openAddOnLoad);
+  const [addModalTab, setAddModalTab] = useState(openAddOnLoad ? null : 'inventory');
+  useEffect(() => {
+    if (openAddOnLoad) navigate(location.pathname, { replace: true }); // drop ?add=1 so a refresh doesn't reopen it
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [modalInventory, setModalInventory] = useState(null);
   const [modalInvLoading, setModalInvLoading] = useState(false);
   const [modalInvSearch, setModalInvSearch] = useState('');
