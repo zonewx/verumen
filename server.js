@@ -278,6 +278,7 @@ app.use(cookieParser());
 const LARGE_BODY_ROUTES = [
   ['PUT',  /^\/api\/users\/[^/]+\/profile$/],
   ['POST', /^\/api\/activity\/screenshot$/],
+  ['POST', /^\/api\/documents$/],
 ];
 const smallJson = express.json({ limit: '100kb' });
 const largeJson = express.json({ limit: '20mb' });
@@ -1328,7 +1329,7 @@ app.get('/api/users/:username/friends', publicRateLimit, async (req, res) => {
 // ── Admin DB browser ────────────────────────────────────────────────────────
 const DB_TABLES = [
   'profiles', 'cs_inventory', 'cs_sales', 'cs_price_cache', 'activity', 'friendships',
-  'moderation_log', 'app_settings', 'announcements', 'site_shutdown',
+  'moderation_log', 'app_settings', 'announcements', 'site_shutdown', 'documents',
 ];
 
 app.get('/api/admin/db/size', requireAdmin, async (req, res) => {
@@ -2249,6 +2250,7 @@ app.delete('/api/admin/users/:username', requireAdmin, async (req, res) => {
   // That includes developer accounts: the root admin may delete one, other admins and developers may not.
   if (isStaffRole(profile.role) && !isRootAdmin(req.user.id))
     return res.status(403).json({ error: 'Only the root admin can delete staff accounts.' });
+  await removeUserDocuments(profile.id);
   const { error: delError } = await supabase.auth.admin.deleteUser(profile.id);
   if (delError) return res.status(500).json({ error: 'Failed to delete user: ' + delError.message });
   await appendModLog(req.username, 'delete-user', req.params.username);
@@ -2630,6 +2632,123 @@ app.post('/api/admin/settings', requireAdmin, async (req, res) => {
   }
   if (key === 'allowRegistration') _allowRegistrationCached = String(value) !== 'false';
   await appendModLog(req.username, 'update-setting', '-', `${key} = ${String(value)}`);
+  res.json({ success: true });
+});
+
+// ── Documents ───────────────────────────────────────────────────────────────
+// Private file vault (Finance → Documents): receipts, trade confirmations, statements. Files live in the private
+// Supabase Storage bucket "documents" under <user id>/<random id>; the documents table holds the metadata. Only
+// the server touches either (service role); users get a short-lived signed link to open or download a file.
+const DOCS_BUCKET = 'documents';
+const DOC_MAX_BYTES = 10 * 1024 * 1024;        // per file
+const DOC_QUOTA_BYTES = 100 * 1024 * 1024;     // per user
+const DOC_MAX_COUNT = 500;                     // per user
+// Accepted types, each checked against the file's first bytes (the declared type alone can be faked)
+const DOC_TYPES = {
+  'application/pdf': b => b.slice(0, 5).toString('latin1') === '%PDF-',
+  'image/png':  b => b.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+  'image/jpeg': b => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+  'image/webp': b => b.slice(0, 4).toString('latin1') === 'RIFF' && b.slice(8, 12).toString('latin1') === 'WEBP',
+};
+const isUuid = v => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(v));
+const cleanDocName = v => String(v || '').replace(/[\u0000-\u001f\u007f/\\]/g, '').trim().slice(0, 120);
+const formatDoc = d => ({
+  id: d.id, name: d.name, mime: d.mime, size: d.size_bytes, note: d.note || '', createdAt: d.created_at,
+  inventoryId: d.inventory_id ?? null, tradeName: d.cs_inventory?.skin_name || null,
+});
+// Checks a trade id belongs to this user; returns the id (number) or null for "no trade"
+async function ownTradeId(userId, raw) {
+  if (raw === null || raw === undefined || raw === '') return { id: null };
+  const id = Number(raw);
+  if (!Number.isInteger(id) || id <= 0) return { error: 'Invalid trade.' };
+  const { data } = await db.from('cs_inventory').select('id').eq('id', id).eq('user_id', userId).maybeSingle();
+  return data ? { id } : { error: 'Trade not found.' };
+}
+async function removeUserDocuments(userId) {
+  try {
+    const { data: rows } = await db.from('documents').select('storage_path').eq('user_id', userId);
+    const paths = (rows || []).map(r => r.storage_path);
+    for (let i = 0; i < paths.length; i += 100) await db.storage.from(DOCS_BUCKET).remove(paths.slice(i, i + 100));
+  } catch (e) { log.warn('document cleanup failed', { userId, error: e.message }); }
+}
+
+app.get('/api/documents', requireUser, async (req, res) => {
+  const { data, error } = await db.from('documents')
+    .select('id, name, mime, size_bytes, note, created_at, inventory_id, cs_inventory(skin_name)')
+    .eq('user_id', req.user.id).order('created_at', { ascending: false });
+  if (error) return res.status(500).json({ error: 'Could not load your documents.' });
+  const docs = (data || []).map(formatDoc);
+  res.json({ documents: docs, usedBytes: docs.reduce((n, d) => n + (d.size || 0), 0), quotaBytes: DOC_QUOTA_BYTES, maxFileBytes: DOC_MAX_BYTES });
+});
+
+app.post('/api/documents', requireUser, userRateLimit(20, 60 * 1000, 'doc-upload'), largeJson, async (req, res) => {
+  const { name, data: dataUrl, note, inventoryId } = req.body || {};
+  if (typeof dataUrl !== 'string') return res.status(400).json({ error: 'Choose a file to upload.' });
+  const m = dataUrl.match(/^data:([a-z]+\/[a-z0-9.+-]+);base64,/i);
+  const mime = m?.[1]?.toLowerCase();
+  if (!mime || !DOC_TYPES[mime]) return res.status(400).json({ error: 'Only PDF, PNG, JPEG and WebP files can be uploaded.' });
+  const buf = Buffer.from(dataUrl.slice(m[0].length), 'base64');
+  if (!buf.length) return res.status(400).json({ error: 'The file is empty.' });
+  if (buf.length > DOC_MAX_BYTES) return res.status(400).json({ error: 'Files can be at most 10 MB.' });
+  if (!DOC_TYPES[mime](buf)) return res.status(400).json({ error: "The file's contents don't match its type." });
+  const docName = cleanDocName(name);
+  if (!docName) return res.status(400).json({ error: 'Give the document a name.' });
+  if (note !== undefined && (typeof note !== 'string' || note.length > 500)) return res.status(400).json({ error: 'Notes can be at most 500 characters.' });
+  const trade = await ownTradeId(req.user.id, inventoryId);
+  if (trade.error) return res.status(400).json({ error: trade.error });
+
+  const { data: existing, error: usageErr } = await db.from('documents').select('size_bytes').eq('user_id', req.user.id);
+  if (usageErr) return res.status(500).json({ error: 'Could not check your storage. Is the documents table set up?' });
+  if ((existing || []).length >= DOC_MAX_COUNT) return res.status(400).json({ error: `You can keep up to ${DOC_MAX_COUNT} documents.` });
+  const used = (existing || []).reduce((n, r) => n + (r.size_bytes || 0), 0);
+  if (used + buf.length > DOC_QUOTA_BYTES) return res.status(400).json({ error: 'Not enough storage left (100 MB per account). Delete some documents first.' });
+
+  const storagePath = `${req.user.id}/${crypto.randomUUID()}`;
+  const { error: upErr } = await db.storage.from(DOCS_BUCKET).upload(storagePath, buf, { contentType: mime, upsert: false });
+  if (upErr) { log.error('document upload failed', { error: upErr.message }); return res.status(500).json({ error: 'Could not store the file. Please try again.' }); }
+  const { data: row, error: insErr } = await db.from('documents')
+    .insert({ user_id: req.user.id, name: docName, mime, size_bytes: buf.length, storage_path: storagePath, note: (note || '').trim(), inventory_id: trade.id })
+    .select('id, name, mime, size_bytes, note, created_at, inventory_id, cs_inventory(skin_name)').single();
+  if (insErr) {
+    await db.storage.from(DOCS_BUCKET).remove([storagePath]).catch(() => {});
+    return res.status(500).json({ error: 'Could not save the document. Please try again.' });
+  }
+  res.json({ document: formatDoc(row) });
+});
+
+// Short-lived link to open (or, with ?download=1, download) one of your own documents
+app.get('/api/documents/:id/url', requireUser, async (req, res) => {
+  if (!isUuid(req.params.id)) return res.status(404).json({ error: 'Document not found.' });
+  const { data: doc } = await db.from('documents').select('name, storage_path').eq('id', req.params.id).eq('user_id', req.user.id).maybeSingle();
+  if (!doc) return res.status(404).json({ error: 'Document not found.' });
+  const opts = req.query.download === '1' ? { download: doc.name } : undefined;
+  const { data, error } = await db.storage.from(DOCS_BUCKET).createSignedUrl(doc.storage_path, 60, opts);
+  if (error || !data?.signedUrl) return res.status(500).json({ error: 'Could not open the document.' });
+  res.json({ url: data.signedUrl });
+});
+
+app.patch('/api/documents/:id', requireUser, async (req, res) => {
+  if (!isUuid(req.params.id)) return res.status(404).json({ error: 'Document not found.' });
+  const { name, note, inventoryId } = req.body || {};
+  const update = {};
+  if (name !== undefined) { const n = cleanDocName(name); if (!n) return res.status(400).json({ error: 'Give the document a name.' }); update.name = n; }
+  if (note !== undefined) { if (typeof note !== 'string' || note.length > 500) return res.status(400).json({ error: 'Notes can be at most 500 characters.' }); update.note = note.trim(); }
+  if (inventoryId !== undefined) { const t = await ownTradeId(req.user.id, inventoryId); if (t.error) return res.status(400).json({ error: t.error }); update.inventory_id = t.id; }
+  if (!Object.keys(update).length) return res.status(400).json({ error: 'Nothing to change.' });
+  const { data, error } = await db.from('documents').update(update).eq('id', req.params.id).eq('user_id', req.user.id)
+    .select('id, name, mime, size_bytes, note, created_at, inventory_id, cs_inventory(skin_name)').maybeSingle();
+  if (error) return res.status(500).json({ error: 'Could not save the changes.' });
+  if (!data) return res.status(404).json({ error: 'Document not found.' });
+  res.json({ document: formatDoc(data) });
+});
+
+app.delete('/api/documents/:id', requireUser, async (req, res) => {
+  if (!isUuid(req.params.id)) return res.status(404).json({ error: 'Document not found.' });
+  const { data: doc } = await db.from('documents').select('id, storage_path').eq('id', req.params.id).eq('user_id', req.user.id).maybeSingle();
+  if (!doc) return res.status(404).json({ error: 'Document not found.' });
+  const { error: rmErr } = await db.storage.from(DOCS_BUCKET).remove([doc.storage_path]);
+  if (rmErr) return res.status(500).json({ error: 'Could not delete the file. Please try again.' });
+  await db.from('documents').delete().eq('id', doc.id);
   res.json({ success: true });
 });
 
