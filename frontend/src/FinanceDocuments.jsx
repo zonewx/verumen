@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import DocViewer from './DocViewer';
 import apiCache from './apiCache';
 import { getToken } from './tokenStore';
 import { flash } from './flash';
@@ -24,8 +25,8 @@ const TAGS = {
   'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'PPTX',
 };
 const typeTag = mime => TAGS[mime] || (mime || '').replace('image/', '').toUpperCase();
-// PDFs, images and plain text open in a browser tab; the rest can only be downloaded
-const canOpen = mime => mime === 'application/pdf' || mime === 'text/plain' || (mime || '').startsWith('image/');
+// PDFs, images, text and CSV open in the in-page viewer; Office files can only be downloaded
+const canOpen = mime => mime === 'application/pdf' || mime === 'text/plain' || mime === 'text/csv' || (mime || '').startsWith('image/');
 const readAsDataURL = file => new Promise((resolve, reject) => {
   const r = new FileReader();
   r.onload = () => resolve(r.result); r.onerror = () => reject(r.error);
@@ -111,16 +112,19 @@ function DocRow({ doc, onChange, onDelete }) {
   const [form, setForm] = useState({ name: doc.name, note: doc.note });
   const [error, setError] = useState('');
 
-  const open = async download => {
-    setBusy(download ? 'download' : 'open'); setError('');
-    // Open the tab now (while the click still counts as a user action), then point it at the file
-    const w = download ? null : window.open('', '_blank');
-    try {
-      const res = await fetch(`/api/documents/${doc.id}/url${download ? '?download=1' : ''}`, { headers: authHeaders() });
-      const d = await res.json().catch(() => ({}));
-      if (!res.ok || !d.url) throw new Error(d.error || 'Could not open the document.');
-      if (w) w.location.href = d.url; else window.location.href = d.url;
-    } catch (e) { w?.close(); setError(e.message); }
+  const [viewing, setViewing] = useState(false);
+  // A fresh one-minute signed link from the server (?download=1 makes it save as a file)
+  const signedUrl = useCallback(async (download = false) => {
+    const res = await fetch(`/api/documents/${doc.id}/url${download ? '?download=1' : ''}`, { headers: authHeaders() });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok || !d.url) throw new Error(d.error || 'Could not open the document.');
+    return d.url;
+  }, [doc.id]);
+  const viewUrl = useCallback(() => signedUrl(false), [signedUrl]);
+  const closeViewer = useCallback(() => setViewing(false), []);
+  const download = async () => {
+    setBusy('download'); setError('');
+    try { window.location.href = await signedUrl(true); } catch (e) { setError(e.message); }
     setBusy('');
   };
   const save = async () => {
@@ -151,8 +155,8 @@ function DocRow({ doc, onChange, onDelete }) {
           </span>
         </span>
         <span className="flex flex-wrap gap-1.5 shrink-0">
-          {canOpen(doc.mime) && <button onClick={() => open(false)} disabled={!!busy} className={termBtn}>{busy === 'open' ? <Busy label="Opening" /> : 'Open'}</button>}
-          <button onClick={() => open(true)} disabled={!!busy} className={termBtn}>{busy === 'download' ? <Busy label="Download" /> : 'Download'}</button>
+          {canOpen(doc.mime) && <button onClick={() => setViewing(true)} disabled={!!busy} className={termBtn}>Open</button>}
+          <button onClick={download} disabled={!!busy} className={termBtn}>{busy === 'download' ? <Busy label="Download" /> : 'Download'}</button>
           <button onClick={() => { setEditing(e => !e); setForm({ name: doc.name, note: doc.note }); setError(''); }} disabled={!!busy} className={termBtn}>{editing ? 'Close' : 'Edit'}</button>
           {confirm
             ? <><button onClick={remove} disabled={!!busy} className={termBtnDanger}>{busy === 'delete' ? <Busy label="Deleting" className="text-red-300" /> : 'Delete'}</button>
@@ -176,6 +180,7 @@ function DocRow({ doc, onChange, onDelete }) {
         </div>
       )}
       {error && <p role="alert" className="mt-2 font-mono text-[11px] text-red-400">{error}</p>}
+      {viewing && <DocViewer doc={doc} getUrl={viewUrl} onDownload={download} onClose={closeViewer} />}
     </li>
   );
 }
