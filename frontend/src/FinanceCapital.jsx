@@ -13,7 +13,8 @@ import {
   KINDS, KIND_LABEL, isDebt, buildCapital, thisMonth, prevMonth, monthName, fmtMoney, fmtCompact, parseAmount, plainAmount, groupDigits,
 } from './capitalStats';
 
-// Finance → Capital: a private overview of what you own and owe. List your accounts, check in once a month with
+// Finance → Asset management (called "Capital" internally: /api/capital, the capital_* tables): a private
+// overview of what you own and owe. List your accounts, check in once a month with
 // each balance, and see net worth over time, how it changed month by month, and what it's made of.
 // Only you can see any of it; nothing here is shared with friends, the feed or staff.
 
@@ -651,7 +652,7 @@ export default function FinanceCapital() {
   });
 
   const apply = useCallback(({ ok, d }) => {
-    if (ok) { apiCache.set(API, d); setData(d); setLoadError(''); } else setLoadError(d.error || 'Could not load Capital.');
+    if (ok) { apiCache.set(API, d); setData(d); setLoadError(''); } else setLoadError(d.error || 'Could not load Asset management.');
   }, []);
   const load = useCallback(() => fetchCapital().then(apply), [apply]);
   useEffect(() => { fetchCapital().then(apply); }, [apply]);
@@ -669,8 +670,8 @@ export default function FinanceCapital() {
     return buildCapital(data, { only: new Set(data.accounts.filter(a => a.groupId === viewGroup.id).map(a => a.id)) });
   }, [data, viewGroup, cap]);
 
-  if (loadError && !data) return <Panel title="Capital"><p className="text-sm text-red-300">{loadError}</p></Panel>;
-  if (!data || !cap) return <Panel title="Capital" flush><TermLoading label="Loading your accounts" className="py-12" /></Panel>;
+  if (loadError && !data) return <Panel title="Asset management"><p className="text-sm text-red-300">{loadError}</p></Panel>;
+  if (!data || !cap) return <Panel title="Asset management" flush><TermLoading label="Loading your accounts" className="py-12" /></Panel>;
 
   const cur = cap.cur;
   const currencies = data.currencies || [cur];
@@ -712,7 +713,7 @@ export default function FinanceCapital() {
   if (!data.accounts.length) {
     return (
       <div className="flex flex-col gap-4">
-        <Panel title="Capital">
+        <Panel title="Asset management">
           <div className="flex flex-col gap-2 text-sm text-zinc-400 max-w-2xl">
             <p className="text-zinc-200">See everything you own and owe in one place, and how it changes over time.</p>
             <p>Add your accounts: bank, savings, investments, pension, crypto, property, and loans. Then check in once a month with each balance. Accounts can be in different currencies; totals are converted at each month's exchange rate. Put accounts in groups (for example everything at one broker) to see each group on its own.</p>

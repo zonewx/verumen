@@ -39,14 +39,14 @@ function when(d, dayOnly = false) {
 // Every page and action Home's search can jump to
 const PAGES = [
   { label: 'Add trade', hint: 'Skins', to: '/skins/traderegistry?add=1' },
-  { label: 'Check in balances', hint: 'Finance', to: '/finance/capital?checkin=1' },
+  { label: 'Check in balances', hint: 'Finance', to: '/finance/assets?checkin=1' },
   { label: 'Upload document', hint: 'Finance', to: '/finance/documents' },
   { label: 'Skins overview', hint: 'Skins', to: '/skins/overview' },
   { label: 'Steam inventory', hint: 'Skins', to: '/skins/inventory' },
   { label: 'Trade registry', hint: 'Skins', to: '/skins/traderegistry' },
   { label: 'Performance', hint: 'Skins', to: '/skins/performance' },
   { label: 'Yearly summary', hint: 'Skins', to: '/skins/summary' },
-  { label: 'Capital (net worth)', hint: 'Finance', to: '/finance/capital' },
+  { label: 'Asset management (net worth)', hint: 'Finance', to: '/finance/assets' },
   { label: 'Documents', hint: 'Finance', to: '/finance/documents' },
   { label: 'Feed', hint: 'Social', to: '/feed' },
   { label: 'Friends', hint: 'Social', to: '/friends' },
@@ -229,14 +229,14 @@ export default function HomePage({ authUsername }) {
       ],
     },
     {
-      id: 'finance', name: 'Finance', about: 'Net worth, accounts and private documents', to: '/finance/capital',
+      id: 'finance', name: 'Finance', about: 'Net worth, accounts and private documents', to: '/finance/assets',
       summary: capital?.current
         ? `net worth ${fmtMoney(capital.current.total, capital.cur)}${docSummary ? ` · ${docSummary}` : ''}`
         : docs ? `${docSummary} · ${fmtBytes(docs.usedBytes || 0)} of ${fmtBytes(docs.quotaBytes || QUOTA_FALLBACK)}` : '—',
       updated: lastFinance ? when(new Date(lastFinance)) : '—',
       actions: [
-        { label: 'Check in balances', to: '/finance/capital?checkin=1' },
-        { label: 'Capital', to: '/finance/capital' },
+        { label: 'Check in balances', to: '/finance/assets?checkin=1' },
+        { label: 'Asset management', to: '/finance/assets' },
         { label: 'Upload document', to: '/finance/documents' },
         { label: 'Documents', to: '/finance/documents' },
       ],

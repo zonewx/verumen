@@ -2877,7 +2877,7 @@ async function capGroupId(uid, v) {
   const { data } = await db.from('capital_groups').select('id').eq('id', v).eq('user_id', uid).maybeSingle();
   return data ? data.id : undefined;
 }
-const capSetupError = res => res.status(500).json({ error: 'Could not load Capital. Are the capital tables set up?' });
+const capSetupError = res => res.status(500).json({ error: 'Could not load Asset management. Are the capital tables set up?' });
 
 // Month-end exchange rates per EUR: { 'YYYY-MM': { SEK: 11.1, USD: 1.09, ... } }. A finished month never changes, so
 // it's kept for good; the current month is refreshed every 6 hours. One request covers every missing month.

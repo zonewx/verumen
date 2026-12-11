@@ -1,4 +1,4 @@
-import { Link, Navigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
 import { Panel } from './term';
 import { sideNavLayout, sideNavAside, sideNavMain } from './ui';
 import FinanceCapital from './FinanceCapital';
@@ -8,14 +8,17 @@ import FinanceDocuments from './FinanceDocuments';
 // Each section lives at /finance/<key> and is listed on the left, like the Skins and Admin pages. Add a section
 // by adding it here.
 const SECTIONS = [
-  { key: 'capital', label: 'Capital', Component: FinanceCapital },
+  { key: 'assets', label: 'Asset management', Component: FinanceCapital },
   { key: 'documents', label: 'Documents', Component: FinanceDocuments },
 ];
 
 export default function Finance({ authUsername }) {
   const { section } = useParams();
+  const { search } = useLocation();
+  // Asset management used to live at /finance/capital; old links (and their ?checkin=1) still land there
+  if (section === 'capital') return <Navigate to={`/finance/assets${search}`} replace />;
   const current = SECTIONS.find(s => s.key === section);
-  if (!current) return <Navigate to="/finance/capital" replace />;
+  if (!current) return <Navigate to="/finance/assets" replace />;
   const { Component } = current;
 
   return (

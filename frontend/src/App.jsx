@@ -783,7 +783,7 @@ export default function App() {
           <Route path="/" element={<Navigate to="/home" replace/>}/>
           <Route path="/home" element={<PageShell {...shellProps}><HomePage authUsername={authUsername}/></PageShell>}/>
           <Route path="/feed" element={<PageShell {...shellProps}><SocialFeed authUsername={authUsername} onViewProfile={u=>navigate(`/user/${u}`)}/></PageShell>}/>
-          <Route path="/finance" element={<Navigate to="/finance/capital" replace/>}/>
+          <Route path="/finance" element={<Navigate to="/finance/assets" replace/>}/>
           <Route path="/finance/:section" element={<PageShell {...shellProps}><Finance authUsername={authUsername}/></PageShell>}/>
           <Route path="/friends" element={<PageShell {...shellProps}><FriendsPage authUsername={authUsername}/></PageShell>}/>
           {/* Developer tools (developer role only; the page itself shows a locked notice to everyone else) */}

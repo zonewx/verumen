@@ -91,8 +91,8 @@ frontend/src/
   HomePage.jsx           Account home
 
   Finance.jsx            Finance section list
-  FinanceCapital.jsx     Capital: accounts, check-ins, net worth
-  capitalStats.js        Capital calculations and number formatting
+  FinanceCapital.jsx     Asset management: accounts, check-ins, net worth
+  capitalStats.js        Asset management calculations and number formatting
   FinanceDocuments.jsx   Document vault
   DocViewer.jsx          In-page document viewer and editor
 
