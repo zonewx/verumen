@@ -11,10 +11,9 @@ import { TermLoading, BrandTile } from './term';
 export function AuthCard({ center = false, fit = false, children }) {
   return (
     <div data-ascii-quiet className="relative w-full rounded-xl border border-zinc-800/90 bg-zinc-950/70 backdrop-blur-md shadow-2xl shadow-black/60 overflow-hidden">
-      <div className="flex items-center px-4 h-9 border-b border-zinc-800/90 font-mono text-[10px] uppercase tracking-[0.2em] select-none">
-        <span className="flex items-center gap-2 text-zinc-300">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.8)]" />
-          Verumen
+      <div className="flex items-center justify-center px-4 h-9 border-b border-zinc-800/90 font-mono text-[10px] uppercase tracking-[0.2em] select-none">
+        <span className="text-zinc-300 -mr-[0.2em]">
+          Verumen asset management
         </span>
       </div>
       <div className={`flex flex-col ${center ? 'justify-center' : 'justify-start'} px-5 py-7 sm:py-5 ${fit ? '' : 'min-h-[22.5rem] sm:min-h-[21.5rem]'} ${center ? 'text-center' : ''}`}>
