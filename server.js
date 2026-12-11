@@ -19,6 +19,25 @@ const EMAIL_MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono'
 const EMAIL_SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
 const EMAIL_ASCII = '. : - = + * x % # @ # % x * + = - : .';
 
+// Colours used in every email. Text greys are a step lighter than on the site, because mail apps render on
+// their own backgrounds and small grey text loses contrast quickly.
+const EC = {
+  page: '#09090b', card: '#111113', line: '#2f2f35', tile: '#09090b',
+  heading: '#fafafa', text: '#d4d4d8', muted: '#a1a1aa', faint: '#8b8b94',
+  green: '#10b981', btnBg: '#0c2b22', btnLine: '#17694f', btnText: '#6ee7b7',
+};
+// Outlook (outlook.com, the new Outlook app, Outlook for phones) recolours dark emails in dark mode: dark
+// backgrounds turn grey and borders turn white, which wrecks the contrast. It marks what it changed with
+// data-ogsc (text colour) and data-ogsb (background), so these rules put the original colours back there.
+// Every other client ignores them.
+const EMAIL_DARK_FIX = [
+  ['e-page', `background-color:${EC.page}`], ['e-card', `background-color:${EC.card};border-color:${EC.line}`],
+  ['e-line', `border-color:${EC.line}`], ['e-tile', `background-color:${EC.tile};border-color:${EC.line};color:${EC.green}`],
+  ['e-heading', `color:${EC.heading}`], ['e-text', `color:${EC.text}`], ['e-muted', `color:${EC.muted}`], ['e-faint', `color:${EC.faint}`],
+  ['e-green', `color:${EC.green}`], ['e-btn', `background-color:${EC.btnBg};border-color:${EC.btnLine}`], ['e-btn-text', `color:${EC.btnText}`],
+  ['e-code', `background-color:${EC.page};border-color:${EC.line};color:${EC.muted}`],
+].map(([c, rule]) => `[data-ogsc] .${c},[data-ogsb] .${c}{${rule.split(';').map(r => `${r} !important`).join(';')}}`).join('\n');
+
 function buildEmail({ title, heading, body, buttonText, buttonUrl, footerNote, footer = 'You received this email because of activity on your Verumen account.' }) {
   const year = new Date().getFullYear();
   return `<!DOCTYPE html>
@@ -27,60 +46,64 @@ function buildEmail({ title, heading, body, buttonText, buttonUrl, footerNote, f
 <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
 <meta name="color-scheme" content="dark"/><meta name="supported-color-schemes" content="dark"/>
 <title>${title}</title>
+<style>
+:root{color-scheme:dark;supported-color-schemes:dark}
+${EMAIL_DARK_FIX}
+</style>
 </head>
-<body style="margin:0;padding:0;background:#09090b;font-family:${EMAIL_SANS}">
-<table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background:#09090b">
+<body class="e-page" style="margin:0;padding:0;background:${EC.page};font-family:${EMAIL_SANS}">
+<table class="e-page" width="100%" cellpadding="0" cellspacing="0" role="presentation" bgcolor="${EC.page}" style="background:${EC.page}">
   <tr><td align="center" style="padding:44px 20px 40px">
 
     <!-- ASCII rule -->
     <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="max-width:520px">
-      <tr><td align="center" style="padding-bottom:18px;font-family:${EMAIL_MONO};font-size:11px;letter-spacing:3px;color:#3f3f46;white-space:nowrap;overflow:hidden">${EMAIL_ASCII}</td></tr>
+      <tr><td class="e-faint" align="center" style="padding-bottom:18px;font-family:${EMAIL_MONO};font-size:11px;letter-spacing:3px;color:#52525b;white-space:nowrap;overflow:hidden">${EMAIL_ASCII}</td></tr>
     </table>
 
     <!-- Card -->
-    <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="max-width:520px;background:#111113;border:1px solid #27272a;border-radius:12px;border-collapse:separate;overflow:hidden">
+    <table class="e-card" width="100%" cellpadding="0" cellspacing="0" role="presentation" bgcolor="${EC.card}" style="max-width:520px;background:${EC.card};border:1px solid ${EC.line};border-radius:12px;border-collapse:separate;overflow:hidden">
 
       <!-- Header strip: V tile + wordmark, page title on the right -->
-      <tr><td style="padding:0 20px;height:44px;border-bottom:1px solid #27272a">
+      <tr><td class="e-line" style="padding:0 20px;height:44px;border-bottom:1px solid ${EC.line}">
         <table width="100%" cellpadding="0" cellspacing="0" role="presentation"><tr>
           <td style="width:26px;padding:9px 0">
             <table cellpadding="0" cellspacing="0" role="presentation"><tr>
-              <td align="center" valign="middle" style="width:24px;height:24px;background:#09090b;border:1px solid #27272a;border-radius:6px;font-family:${EMAIL_MONO};font-size:14px;font-weight:700;line-height:24px;color:#10b981;text-shadow:0 0 8px rgba(16,185,129,0.7)">V</td>
+              <td class="e-tile" align="center" valign="middle" bgcolor="${EC.tile}" style="width:24px;height:24px;background:${EC.tile};border:1px solid ${EC.line};border-radius:6px;font-family:${EMAIL_MONO};font-size:14px;font-weight:700;line-height:24px;color:${EC.green};text-shadow:0 0 8px rgba(16,185,129,0.7)">V</td>
             </tr></table>
           </td>
-          <td style="padding-left:10px;font-family:${EMAIL_MONO};font-size:11px;font-weight:600;letter-spacing:3px;text-transform:uppercase;color:#f4f4f5">Verumen</td>
-          <td align="right" style="font-family:${EMAIL_MONO};font-size:10px;letter-spacing:2px;text-transform:uppercase;color:#71717a">
-            <span style="color:#10b981">&#9679;</span>&nbsp; ${title}
+          <td class="e-heading" style="padding-left:10px;font-family:${EMAIL_MONO};font-size:11px;font-weight:600;letter-spacing:3px;text-transform:uppercase;color:${EC.heading}">Verumen</td>
+          <td class="e-muted" align="right" style="font-family:${EMAIL_MONO};font-size:10px;letter-spacing:2px;text-transform:uppercase;color:${EC.muted}">
+            <span class="e-green" style="color:${EC.green}">&#9679;</span>&nbsp; ${title}
           </td>
         </tr></table>
       </td></tr>
 
       <!-- Content -->
       <tr><td style="padding:30px 28px 8px">
-        <p style="margin:0 0 12px;font-size:20px;font-weight:600;color:#fafafa;line-height:1.3;letter-spacing:-0.2px">${heading}</p>
-        <p style="margin:0;font-size:14px;color:#a1a1aa;line-height:1.7">${body}</p>
+        <p class="e-heading" style="margin:0 0 12px;font-size:20px;font-weight:600;color:${EC.heading};line-height:1.3;letter-spacing:-0.2px">${heading}</p>
+        <p class="e-text" style="margin:0;font-size:15px;color:${EC.text};line-height:1.7">${body}</p>
       </td></tr>
 
       <!-- Button: outlined emerald, like the site's primary buttons -->
       <tr><td style="padding:26px 28px 30px">
         <table cellpadding="0" cellspacing="0" role="presentation"><tr>
-          <td style="background:#0c2b22;border:1px solid #17694f;border-radius:8px">
-            <a href="${buttonUrl}" style="display:inline-block;padding:11px 22px;font-family:${EMAIL_MONO};font-size:13px;font-weight:600;color:#6ee7b7;text-decoration:none;letter-spacing:0.3px">${buttonText} &rarr;</a>
+          <td class="e-btn" bgcolor="${EC.btnBg}" style="background:${EC.btnBg};border:1px solid ${EC.btnLine};border-radius:8px">
+            <a class="e-btn-text" href="${buttonUrl}" style="display:inline-block;padding:11px 22px;font-family:${EMAIL_MONO};font-size:13px;font-weight:600;color:${EC.btnText};text-decoration:none;letter-spacing:0.3px">${buttonText} &rarr;</a>
           </td>
         </tr></table>
       </td></tr>
 
       <!-- Note + copyable link -->
-      <tr><td style="padding:20px 28px 26px;border-top:1px solid #27272a">
-        <p style="margin:0 0 16px;font-size:12px;color:#71717a;line-height:1.7">${footerNote}</p>
-        <p style="margin:0 0 6px;font-family:${EMAIL_MONO};font-size:10px;letter-spacing:2px;text-transform:uppercase;color:#52525b">Or copy this link</p>
-        <p style="margin:0;padding:9px 11px;background:#09090b;border:1px solid #27272a;border-radius:6px;font-family:${EMAIL_MONO};font-size:11px;line-height:1.6;color:#a1a1aa;word-break:break-all">${buttonUrl}</p>
+      <tr><td class="e-line" style="padding:20px 28px 26px;border-top:1px solid ${EC.line}">
+        <p class="e-muted" style="margin:0 0 16px;font-size:13px;color:${EC.muted};line-height:1.7">${footerNote}</p>
+        <p class="e-faint" style="margin:0 0 6px;font-family:${EMAIL_MONO};font-size:10px;letter-spacing:2px;text-transform:uppercase;color:${EC.faint}">Or copy this link</p>
+        <p class="e-code" style="margin:0;padding:9px 11px;background:${EC.page};border:1px solid ${EC.line};border-radius:6px;font-family:${EMAIL_MONO};font-size:11px;line-height:1.6;color:${EC.muted};word-break:break-all">${buttonUrl}</p>
       </td></tr>
     </table>
 
     <!-- Footer -->
     <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="max-width:520px">
-      <tr><td align="center" style="padding:20px 12px 0;font-family:${EMAIL_MONO};font-size:10px;line-height:1.8;letter-spacing:1px;color:#52525b">
+      <tr><td class="e-faint" align="center" style="padding:20px 12px 0;font-family:${EMAIL_MONO};font-size:10px;line-height:1.8;letter-spacing:1px;color:${EC.faint}">
         &copy; ${year} VERUMEN<br/>${footer}
       </td></tr>
     </table>
@@ -94,7 +117,7 @@ function buildEmail({ title, heading, body, buttonText, buttonUrl, footerNote, f
 // Single source for every email's wording. Real sends and the admin preview both render
 // from here, so a preview always matches what users actually receive.
 const escHtml = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const strong = v => `<strong style="color:#fafafa;font-weight:600">${escHtml(v)}</strong>`;
+const strong = v => `<strong class="e-heading" style="color:${EC.heading};font-weight:600">${escHtml(v)}</strong>`;
 const EMAIL_TEMPLATES = {
   welcome: {
     label: 'Welcome (registration)',
@@ -153,9 +176,9 @@ const EMAIL_TEMPLATES = {
       title: 'Check-in reminder', heading: 'Monthly check-in',
       body: `Hi ${strong(username)}, ${escHtml(month)} ends in about a week. ${pending && total
         ? `${strong(`${pending} of your ${total}`)} accounts haven't been updated this month. `
-        : ''}Take a minute to update your balances in Asset management, so your net worth history stays accurate.`,
+        : ''}Take a minute to update your account balances, so your net worth history stays accurate.`,
       buttonText: 'Check in now', buttonUrl: url,
-      footerNote: `You get this on the 25th of each month because check-in reminders are on. <a href="${unsubscribeUrl}" style="color:#a1a1aa">Turn them off</a> with one click, or under Settings on Verumen.`,
+      footerNote: `You get this on the 25th of each month because check-in reminders are on.<br/><a class="e-text" href="${unsubscribeUrl}" style="color:${EC.text}">Turn them off</a> with one click, or under Settings on Verumen.`,
       footer: 'You received this email because monthly check-in reminders are on for your Verumen account.',
     }),
   },
