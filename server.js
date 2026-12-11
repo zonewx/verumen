@@ -19,7 +19,7 @@ const EMAIL_MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono'
 const EMAIL_SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
 const EMAIL_ASCII = '. : - = + * x % # @ # % x * + = - : .';
 
-function buildEmail({ title, heading, body, buttonText, buttonUrl, footerNote }) {
+function buildEmail({ title, heading, body, buttonText, buttonUrl, footerNote, footer = 'You received this email because of activity on your Verumen account.' }) {
   const year = new Date().getFullYear();
   return `<!DOCTYPE html>
 <html lang="en">
@@ -81,7 +81,7 @@ function buildEmail({ title, heading, body, buttonText, buttonUrl, footerNote })
     <!-- Footer -->
     <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="max-width:520px">
       <tr><td align="center" style="padding:20px 12px 0;font-family:${EMAIL_MONO};font-size:10px;line-height:1.8;letter-spacing:1px;color:#52525b">
-        &copy; ${year} VERUMEN<br/>You received this email because of activity on your Verumen account.
+        &copy; ${year} VERUMEN<br/>${footer}
       </td></tr>
     </table>
 
@@ -144,6 +144,19 @@ const EMAIL_TEMPLATES = {
       body: "Someone requested a password reset for the Verumen account associated with this email. If this wasn't you, you can safely ignore this email.",
       buttonText: 'Reset password', buttonUrl: url,
       footerNote: 'This link expires in 10 minutes.',
+    }),
+  },
+  'checkin-reminder': {
+    label: 'Monthly check-in reminder',
+    build: ({ username, url, month, pending, total, unsubscribeUrl }) => ({
+      subject: `Time to check in your balances for ${month}`,
+      title: 'Check-in reminder', heading: 'Monthly check-in',
+      body: `Hi ${strong(username)}, ${escHtml(month)} ends in about a week. ${pending && total
+        ? `${strong(`${pending} of your ${total}`)} accounts haven't been updated this month. `
+        : ''}Take a minute to update your balances in Asset management, so your net worth history stays accurate.`,
+      buttonText: 'Check in now', buttonUrl: url,
+      footerNote: `You get this on the 25th of each month because check-in reminders are on. <a href="${unsubscribeUrl}" style="color:#a1a1aa">Turn them off</a> with one click, or under Settings on Verumen.`,
+      footer: 'You received this email because monthly check-in reminders are on for your Verumen account.',
     }),
   },
   'admin-reset': {
@@ -2176,16 +2189,38 @@ app.get('/api/admin/email-templates', requireAdmin, (req, res) => {
   res.json(Object.entries(EMAIL_TEMPLATES).map(([type, t]) => ({ type, label: t.label })));
 });
 
+// Sample values for previews and test sends. Links point at harmless preview tokens, so a test email can't
+// reset a password or verify an address.
+const sampleEmailVars = (type, username) => ({
+  username,
+  newEmail: 'new.address@example.com',
+  url: type === 'checkin-reminder' ? `${APP_URL}/finance/assets?checkin=1` : `${APP_URL}/?${type.includes('reset') ? 'reset_token' : 'email_token'}=preview`,
+  month: new Date().toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }), pending: 3, total: 5,
+  unsubscribeUrl: `${APP_URL}/api/capital/reminders/unsubscribe?preview=1`,
+});
+
 // Renders a template exactly as it's sent, filled with sample values
 app.get('/api/admin/preview-email', requireAdmin, (req, res) => {
   const type = EMAIL_TEMPLATES[req.query.type] ? req.query.type : 'welcome';
-  const { html } = renderEmail(type, {
-    username: req.username,
-    newEmail: 'new.address@example.com',
-    url: `${APP_URL}/?${type.includes('reset') ? 'reset_token' : 'email_token'}=preview`,
-  });
+  const { html } = renderEmail(type, sampleEmailVars(type, req.username));
   res.setHeader('Content-Type', 'text/html');
   res.send(html);
+});
+
+// Test send: delivers a template with the same sample values to a real address, subject marked [Test].
+// Limited to 5 per 10 minutes per admin, and every send goes to the moderation log.
+app.post('/api/admin/test-email', requireAdmin, async (req, res) => {
+  if (!resend) return res.status(500).json({ error: 'Email service is not configured (RESEND_API_KEY).' });
+  const type = String(req.body?.type || '');
+  const to = typeof req.body?.to === 'string' ? req.body.to.trim().toLowerCase() : '';
+  if (!EMAIL_TEMPLATES[type]) return res.status(400).json({ error: 'Pick an email template.' });
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) || to.length > 254) return res.status(400).json({ error: 'Enter a valid email address.' });
+  if (hitLimit(`test-email:${req.user.id}`, 5, 10 * 60 * 1000)) return res.status(429).json({ error: 'Too many test emails. Wait a few minutes and try again.' });
+  const { subject, html } = renderEmail(type, sampleEmailVars(type, req.username));
+  const { error } = await resend.emails.send({ from: 'Verumen <noreply@verumen.com>', to, subject: `[Test] ${subject}`, html });
+  if (error) { log.error('test email failed', { type, error: error.message }); return res.status(502).json({ error: `Resend refused the email: ${error.message}` }); }
+  await appendModLog(req.username, 'test-email', '-', `${EMAIL_TEMPLATES[type].label} → ${to}`);
+  res.json({ success: true });
 });
 
 app.get('/api/admin/stats', requireAdmin, async (req, res) => {
@@ -3077,6 +3112,168 @@ app.put('/api/capital/balances', requireUser, userRateLimit(30, 60 * 1000, 'capi
   }
   res.json({ success: true });
 });
+
+// ── Check-in reminders ──────────────────────────────────────────────────────
+// An opt-in email on the 25th of each month (from 09:00 Swedish time), about a week before the month ends,
+// reminding people to update their balances in Asset management. Off by default; switched on or off under
+// Settings, or with the one-click link in each email. Needs a verified email address.
+// Stored in capital_settings: reminder_enabled, and reminder_sent_month ('YYYY-MM') so nobody gets more than one
+// per month. A month where every open account already has a balance is skipped.
+// If the server is down on the 25th, the reminder goes out on the next run that month instead.
+const REMINDER_DAY = 25, REMINDER_HOUR = 9, REMINDER_TZ = 'Europe/Stockholm';
+const reminderSecret = process.env.REMINDER_SECRET || process.env.SUPABASE_SERVICE_KEY || '';
+const reminderSig = uid => crypto.createHmac('sha256', reminderSecret).update(`checkin-reminder:${uid}`).digest('hex').slice(0, 32);
+const reminderUnsubUrl = uid => `${APP_URL}/api/capital/reminders/unsubscribe?u=${uid}&t=${reminderSig(uid)}`;
+// Today's date and hour in Sweden, whatever timezone the server runs in
+function swedishNow() {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: REMINDER_TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date()).map(p => [p.type, p.value]));
+  return { month: `${parts.year}-${parts.month}`, day: Number(parts.day), hour: Number(parts.hour) };
+}
+
+app.get('/api/capital/reminders', requireUser, async (req, res) => {
+  const [{ data: set, error }, { data: me }] = await Promise.all([
+    db.from('capital_settings').select('reminder_enabled').eq('user_id', req.user.id).maybeSingle(),
+    db.from('profiles').select('email, email_verified').eq('id', req.user.id).maybeSingle(),
+  ]);
+  if (error) return res.status(500).json({ error: 'Could not load your reminder setting. Are the reminder columns set up?' });
+  res.json({ enabled: !!set?.reminder_enabled, email: me?.email || null, emailVerified: !!me?.email_verified, day: REMINDER_DAY });
+});
+
+app.put('/api/capital/reminders', requireUser, userRateLimit(20, 60 * 1000, 'capital'), async (req, res) => {
+  const enabled = req.body?.enabled;
+  if (typeof enabled !== 'boolean') return res.status(400).json({ error: 'enabled must be true or false.' });
+  if (enabled) {
+    const { data: me } = await db.from('profiles').select('email, email_verified').eq('id', req.user.id).maybeSingle();
+    if (!me?.email || !me.email_verified) return res.status(400).json({ error: 'Add and verify an email address first.' });
+  }
+  const { error } = await db.from('capital_settings').upsert({ user_id: req.user.id, reminder_enabled: enabled, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+  if (error) return res.status(500).json({ error: 'Could not save your reminder setting. Please try again.' });
+  res.json({ enabled });
+});
+
+// One-click unsubscribe from the link in the email (GET, opened in a browser) and from mail apps' own unsubscribe
+// button (POST, RFC 8058). The signed link works without signing in.
+async function reminderUnsubscribe(req, res) {
+  const uid = String(req.query.u || ''), sig = String(req.query.t || '');
+  const valid = isUuid(uid) && sig.length === 32 && reminderSecret &&
+    crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(reminderSig(uid)));
+  if (valid) await db.from('capital_settings').update({ reminder_enabled: false, updated_at: new Date().toISOString() }).eq('user_id', uid);
+  if (req.method === 'POST') return res.status(valid ? 200 : 400).end();
+  const msg = req.query.preview ? 'This is a preview link, so nothing was changed.'
+    : valid ? "Monthly check-in reminders are now off. You can turn them back on under Settings on Verumen."
+    : 'This link is not valid. You can turn reminders off under Settings on Verumen.';
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.send(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Reminders</title></head>
+<body style="margin:0;background:#09090b;color:#e4e4e7;font-family:${EMAIL_SANS}">
+<div style="max-width:440px;margin:80px auto;padding:28px;background:#111113;border:1px solid #27272a;border-radius:12px">
+<p style="margin:0 0 6px;font-family:${EMAIL_MONO};font-size:10px;letter-spacing:2px;text-transform:uppercase;color:#71717a">Verumen</p>
+<p style="margin:0 0 18px;font-size:15px;line-height:1.6">${escHtml(msg)}</p>
+<a href="${APP_URL}/settings" style="font-family:${EMAIL_MONO};font-size:12px;color:#6ee7b7;text-decoration:none">Go to Settings &rarr;</a>
+</div></body></html>`);
+}
+app.get('/api/capital/reminders/unsubscribe', publicRateLimit, reminderUnsubscribe);
+app.post('/api/capital/reminders/unsubscribe', publicRateLimit, reminderUnsubscribe);
+
+// This month's tally for the admin panel, kept in app_settings as JSON: { month, sent, skipped, failed, lastRunAt }.
+// A new month starts from zero.
+const REMINDER_STATS_KEY = 'checkinReminderStats';
+async function readReminderStats() {
+  const { data } = await db.from('app_settings').select('value').eq('key', REMINDER_STATS_KEY).maybeSingle();
+  try { return data?.value ? JSON.parse(data.value) : null; } catch { return null; }
+}
+async function recordReminderRun(month, add) {
+  try {
+    const prev = await readReminderStats();
+    const base = prev?.month === month ? prev : { month, sent: 0, skipped: 0, failed: 0 };
+    const next = { month, sent: base.sent + add.sent, skipped: base.skipped + add.skipped, failed: (base.failed || 0) + add.failed, lastRunAt: new Date().toISOString() };
+    await db.from('app_settings').upsert({ key: REMINDER_STATS_KEY, value: JSON.stringify(next) }, { onConflict: 'key' });
+  } catch (e) { log.warn('could not record reminder stats', { error: e.message }); }
+}
+// The next 25th at 09:00 Swedish time that hasn't passed yet, as 'YYYY-MM-DD'
+function nextReminderDate() {
+  const { month, day, hour } = swedishNow();
+  if (day < REMINDER_DAY || (day === REMINDER_DAY && hour < REMINDER_HOUR)) return `${month}-${REMINDER_DAY}`;
+  const [y, m] = month.split('-').map(Number);
+  return m === 12 ? `${y + 1}-01-${REMINDER_DAY}` : `${y}-${String(m + 1).padStart(2, '0')}-${REMINDER_DAY}`;
+}
+
+// Admin overview: how many people have reminders on, what this month's runs did, and when the next one goes out
+app.get('/api/admin/reminders', requireAdmin, async (req, res) => {
+  const { data: on, error } = await db.from('capital_settings').select('user_id, reminder_sent_month').eq('reminder_enabled', true);
+  if (error) return res.status(500).json({ error: 'Reminder columns are missing. Run the reminder SQL in Supabase.' });
+  const ids = (on || []).map(r => r.user_id);
+  const { data: profiles } = ids.length ? await db.from('profiles').select('id, email, email_verified').in('id', ids) : { data: [] };
+  const noEmail = ids.length - (profiles || []).filter(p => p.email && p.email_verified).length;
+  const { month, day, hour } = swedishNow();
+  const stats = await readReminderStats();
+  const started = day > REMINDER_DAY || (day === REMINDER_DAY && hour >= REMINDER_HOUR);
+  res.json({
+    enabled: ids.length, noEmail,
+    month, thisMonth: stats?.month === month ? stats : { month, sent: 0, skipped: 0, failed: 0 },
+    lastRunAt: stats?.lastRunAt || null,
+    // People with reminders on that this month's run hasn't handled yet (only meaningful once the 25th has passed)
+    waiting: started ? (on || []).filter(r => r.reminder_sent_month !== month).length : null,
+    nextSend: nextReminderDate(), sendHour: REMINDER_HOUR, timeZone: REMINDER_TZ,
+    emailConfigured: !!resend,
+  });
+});
+
+async function runCheckinReminders() {
+  if (!resend) return;
+  const { month, day, hour } = swedishNow();
+  if (day < REMINDER_DAY || (day === REMINDER_DAY && hour < REMINDER_HOUR)) return;
+  try {
+    const { data: due, error } = await db.from('capital_settings').select('user_id, reminder_sent_month')
+      .eq('reminder_enabled', true).or(`reminder_sent_month.is.null,reminder_sent_month.neq.${month}`);
+    if (error) { log.warn('checkin reminders: could not load settings', { error: error.message }); return; }
+    if (!due?.length) return;
+    const monthLabel = new Date(`${month}-15T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+    let sent = 0, skipped = 0, failed = 0;
+    for (const row of due) {
+      const uid = row.user_id;
+      // Claim this month first, so a second run (or a second server) can't send it again
+      const { data: claimed } = await db.from('capital_settings').update({ reminder_sent_month: month })
+        .eq('user_id', uid).eq('reminder_enabled', true).or(`reminder_sent_month.is.null,reminder_sent_month.neq.${month}`).select('user_id');
+      if (!claimed?.length) continue;
+      const [{ data: me }, { data: accounts }] = await Promise.all([
+        db.from('profiles').select('username, email, email_verified').eq('id', uid).maybeSingle(),
+        db.from('capital_accounts').select('id, closed_month').eq('user_id', uid),
+      ]);
+      const open = (accounts || []).filter(a => !a.closed_month || String(a.closed_month).slice(0, 7) > month);
+      if (!me?.email || !me.email_verified || !open.length) { skipped++; continue; }
+      const { data: bal } = await db.from('capital_balances').select('account_id').eq('user_id', uid).eq('month', `${month}-01`);
+      const updated = new Set((bal || []).map(b => b.account_id));
+      const pending = open.filter(a => !updated.has(a.id)).length;
+      if (!pending) { skipped++; continue; }   // everything is already up to date this month
+      const unsubscribeUrl = reminderUnsubUrl(uid);
+      try {
+        const { error: sendErr } = await resend.emails.send({
+          from: 'Verumen <noreply@verumen.com>',
+          to: me.email,
+          ...renderEmail('checkin-reminder', { username: me.username, url: `${APP_URL}/finance/assets?checkin=1`, month: monthLabel, pending, total: open.length, unsubscribeUrl }),
+          headers: { 'List-Unsubscribe': `<${unsubscribeUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
+        });
+        if (sendErr) throw new Error(sendErr.message || 'send failed');   // the SDK reports errors instead of throwing
+        sent++;
+      } catch (e) {
+        // Give the month back so the next run tries again
+        await db.from('capital_settings').update({ reminder_sent_month: row.reminder_sent_month || null }).eq('user_id', uid);
+        log.error('checkin reminder failed', { error: e.message });
+        failed++;
+      }
+      await new Promise(r => setTimeout(r, 600));   // stay under Resend's rate limit
+    }
+    if (sent || skipped || failed) {
+      log.info('checkin reminders run', { month, sent, skipped, failed });
+      await recordReminderRun(month, { sent, skipped, failed });
+    }
+  } catch (e) {
+    log.error('checkin reminders failed', { error: e.message });
+  }
+}
+setTimeout(runCheckinReminders, 3 * 60 * 1000).unref();
+setInterval(runCheckinReminders, 60 * 60 * 1000).unref();
 
 // ── Developer routes ───────────────────────────────────────────────────────────
 async function requireDeveloper(req, res, next) {

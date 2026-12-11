@@ -212,6 +212,60 @@ function PasswordSection() {
   );
 }
 
+// Opt-in monthly email on the 25th reminding you to check in your balances in Asset management. Off by default;
+// needs a verified email address. Each email also has a one-click link to turn it off.
+function RemindersSection() {
+  const [state, setState] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  useEffect(() => {
+    fetch('/api/capital/reminders', { headers: authHeaders() })
+      .then(r => r.json().then(d => ({ ok: r.ok, d })))
+      .then(({ ok, d }) => (ok ? setState(d) : setMsg({ ok: false, text: d.error || 'Could not load your reminder setting.' })))
+      .catch(() => setMsg({ ok: false, text: 'Could not load your reminder setting.' }));
+  }, []);
+
+  const canEnable = !!(state?.email && state?.emailVerified);
+  const toggle = async () => {
+    if (!state || busy) return;
+    const enabled = !state.enabled;
+    setBusy(true); setMsg(null);
+    try {
+      const res = await fetch('/api/capital/reminders', { method: 'PUT', headers: authHeaders(), body: JSON.stringify({ enabled }) });
+      const d = await res.json();
+      if (!res.ok) setMsg({ ok: false, text: d.error || 'Could not save your reminder setting.' });
+      else { setState(s => ({ ...s, enabled: d.enabled })); setMsg({ ok: true, text: d.enabled ? `Reminders on. The next one goes to ${state.email}.` : 'Reminders off.' }); }
+    } catch { setMsg({ ok: false, text: 'Something went wrong. Please try again.' }); }
+    setBusy(false);
+  };
+
+  const on = !!state?.enabled;
+  return (
+    <Section title="Reminders" desc="Emails that help you keep your numbers up to date. Nothing is sent unless you turn it on here.">
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-sm text-zinc-200">Monthly check-in reminder</p>
+          <p className="text-xs text-zinc-500 mt-1 max-w-lg">
+            An email on the {state?.day || 25}th of each month, about a week before the month ends, reminding you to update your
+            balances in Asset management. Skipped when every account is already up to date that month.
+          </p>
+          {state && !canEnable && !on && (
+            <p className="font-mono text-[11px] mt-2 text-amber-300/90">Add and verify an email address above to turn this on.</p>
+          )}
+        </div>
+        {state === null && !msg ? <Busy label="" /> : (
+          <button type="button" role="switch" aria-checked={on} aria-label="Monthly check-in reminder" onClick={toggle}
+            disabled={!state || busy || (!on && !canEnable)}
+            className={`relative inline-flex items-center h-5 w-9 shrink-0 mt-0.5 rounded-full border transition-colors disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${on ? 'bg-emerald-500/90 border-emerald-400/60' : 'bg-zinc-800 border-zinc-700'}`}>
+            <span className={`absolute top-0.5 left-0.5 w-3.5 h-3.5 bg-white rounded-full shadow-sm transition-transform duration-200 ${on ? 'translate-x-4' : 'translate-x-0'}`} />
+          </button>
+        )}
+      </div>
+      <Status msg={msg} />
+    </Section>
+  );
+}
+
 export default function SettingsPage({ authUsername }) {
   return (
     <div className="flex-1 min-h-0 overflow-y-auto px-6 py-8 text-white">
@@ -219,6 +273,7 @@ export default function SettingsPage({ authUsername }) {
         <UsernameSection authUsername={authUsername} />
         <EmailSection />
         <PasswordSection />
+        <RemindersSection />
       </div>
     </div>
   );

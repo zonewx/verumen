@@ -63,6 +63,7 @@ RECOVERY_ADMIN_ID=      # optional
 
 STEAM_API_KEY=          # Skins: inventory and Steam level
 RESEND_API_KEY=         # optional: transactional email
+REMINDER_SECRET=        # optional: signs reminder unsubscribe links (defaults to the service key)
 ```
 
 ---

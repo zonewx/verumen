@@ -43,6 +43,35 @@ export default function AdminPanel({ authUsername, userRole }) {
     fetch('/api/admin/email-templates', { headers: { Authorization: `Bearer ${tok}` } })
       .then(r => r.ok ? r.json() : []).then(list => Array.isArray(list) && setEmailTemplates(list)).catch(() => {});
   }, []);
+  // Check-in reminders overview (Asset management's monthly email)
+  const [reminders, setReminders] = useState(null);
+  useEffect(() => {
+    fetch('/api/admin/reminders', { headers: { Authorization: `Bearer ${getToken()}` } })
+      .then(r => r.json().then(d => ({ ok: r.ok, d })))
+      .then(({ ok, d }) => setReminders(ok ? d : { error: d.error || 'Could not load reminders.' }))
+      .catch(() => setReminders({ error: 'Could not load reminders.' }));
+  }, []);
+
+  // Test send: one template, with its sample values, to a real address (prefilled with your own)
+  const [testType, setTestType] = useState('');
+  const [testTo, setTestTo] = useState('');
+  const [testBusy, setTestBusy] = useState(false);
+  const [testMsg, setTestMsg] = useState(null);
+  useEffect(() => {
+    fetch('/api/auth/me', { headers: { Authorization: `Bearer ${getToken()}` } })
+      .then(r => r.json()).then(d => { if (d.email) setTestTo(t => t || d.email); }).catch(() => {});
+  }, []);
+  const sendTestEmail = async () => {
+    const type = testType || emailTemplates[0]?.type;
+    if (!type || !testTo.trim()) return;
+    setTestBusy(true); setTestMsg(null);
+    try {
+      const res = await fetch('/api/admin/test-email', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` }, body: JSON.stringify({ type, to: testTo.trim() }) });
+      const d = await res.json().catch(() => ({}));
+      setTestMsg(res.ok ? { ok: true, text: `Sent to ${testTo.trim()}. It can take a minute to arrive (check spam too).` } : { ok: false, text: d.error || 'Could not send the test email.' });
+    } catch { setTestMsg({ ok: false, text: 'Could not send the test email.' }); }
+    setTestBusy(false);
+  };
   const previewEmail = async (type) => {
     const res = await fetch(`/api/admin/preview-email?type=${encodeURIComponent(type)}`, { headers: { Authorization: `Bearer ${getToken()}` } });
     if (!res.ok) { flash(`✗ Email preview failed (${res.status})`); return; }
@@ -562,6 +591,30 @@ export default function AdminPanel({ authUsername, userRole }) {
                   )}
                 </section>
 
+                {/* Monthly check-in reminders: who has them on, what this month's runs did, when the next goes out */}
+                <Panel title="Check-in reminders" right={reminders && !reminders.error ? <span className="font-mono">{reminders.month}</span> : null}>
+                  {!reminders ? <p className="font-mono text-[11px] text-zinc-500">loading…</p>
+                    : reminders.error ? <p className="font-mono text-[11px] text-red-400">{reminders.error}</p>
+                    : (
+                      <div className="flex flex-col gap-3">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                          <Stat label="Turned on" value={reminders.enabled} />
+                          <Stat label="Sent this month" value={reminders.thisMonth.sent} />
+                          <Stat label="Skipped this month" value={reminders.thisMonth.skipped} />
+                          <Stat label="Failed this month" value={reminders.thisMonth.failed || 0} />
+                        </div>
+                        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 font-mono text-[11px]">
+                          <div className="flex gap-2"><dt className="text-zinc-500">Next send</dt><dd className="text-zinc-200">{reminders.nextSend} {String(reminders.sendHour).padStart(2, '0')}:00 (Swedish time)</dd></div>
+                          <div className="flex gap-2"><dt className="text-zinc-500">Last run</dt><dd className="text-zinc-200">{reminders.lastRunAt ? new Date(reminders.lastRunAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : 'not yet'}</dd></div>
+                          {reminders.waiting != null && <div className="flex gap-2"><dt className="text-zinc-500">Still to go this month</dt><dd className="text-zinc-200">{reminders.waiting}</dd></div>}
+                          {reminders.noEmail > 0 && <div className="flex gap-2"><dt className="text-zinc-500">On, but no verified email</dt><dd className="text-amber-300">{reminders.noEmail}</dd></div>}
+                        </dl>
+                        {!reminders.emailConfigured && <p className="font-mono text-[11px] text-red-400">RESEND_API_KEY is not set on this server, so nothing will be sent.</p>}
+                        <p className="text-xs text-zinc-500">Sent on the 25th from 09:00 Swedish time to people who turned reminders on in Settings, at most once a month. Skipped when someone's accounts are already up to date or they have no verified email. Preview or test-send the email below.</p>
+                      </div>
+                    )}
+                </Panel>
+
                 {/* Email previews — rendered from the same templates the server sends */}
                 <Panel title="Email previews">
                   <p className="text-xs text-zinc-500 mb-3">Opens each email exactly as users receive it, filled with sample values.</p>
@@ -571,6 +624,23 @@ export default function AdminPanel({ authUsername, userRole }) {
                     ))}
                     {emailTemplates.length === 0 && <p className="font-mono text-[11px] text-zinc-500">loading…</p>}
                   </div>
+                  {/* Test send to a real inbox */}
+                  <p className={`${termLabel} mt-5`}>Send a test</p>
+                  <p className="text-xs text-zinc-500 mb-2">Sends the chosen email with the same sample values to a real address. The subject starts with [Test], and its links don't change anything.</p>
+                  {emailTemplates.length > 0 && (
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <div className="sm:w-64 shrink-0">
+                        <Select value={testType || emailTemplates[0].type} onChange={v => { setTestType(v); setTestMsg(null); }} aria-label="Email to test"
+                          options={emailTemplates.map(({ type, label }) => ({ value: type, label }))} />
+                      </div>
+                      <input type="email" value={testTo} onChange={e => { setTestTo(e.target.value); setTestMsg(null); }} onKeyDown={e => e.key === 'Enter' && sendTestEmail()}
+                        placeholder="you@example.com" aria-label="Send the test to" className={`${termInput} flex-1 min-w-0`} />
+                      <button onClick={sendTestEmail} disabled={testBusy || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(testTo.trim())} className={`${termBtnGo} px-3 py-1.5 shrink-0`}>
+                        {testBusy ? <Busy label="Sending" /> : 'Send test'}
+                      </button>
+                    </div>
+                  )}
+                  {testMsg && <p className={`font-mono text-[11px] mt-2 ${testMsg.ok ? 'text-emerald-400' : 'text-red-400'}`}>{testMsg.text}</p>}
                   {/* Screens users land on from those emails */}
                   <p className={`${termLabel} mt-5`}>Screens</p>
                   <div className="flex gap-2 flex-wrap">
