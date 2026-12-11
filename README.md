@@ -1,37 +1,25 @@
 # Verumen
 
-A home for focused, independent tools. Each tool runs on one shared foundation: accounts, profiles, a social layer and administration.
+Private asset management in one place. Verumen gives you an overview of what you own and how it develops over time, with separate areas for different kinds of assets on one shared platform.
 
 [verumen.com](https://verumen.com)
 
 ---
 
-## Tools
+## What it does
 
-| Tool | Description | Path |
-|---|---|---|
-| **Skins** | Track CS2 skin trades, from purchase to sale, with profit and loss. | `/skins` |
+| Area | In short |
+|---|---|
+| **Home** | An overview of your account and every area, with search and quick actions. |
+| **Finance** | Your net worth across accounts and currencies, followed month by month, plus a private document vault. |
+| **Skins** | CS2 skin trades from purchase to sale, with performance and yearly summaries. |
+| **Social** | Profiles, friends and an activity feed, for the parts you choose to share. |
 
-New tools are added as their own modules on the same platform.
-
-<details>
-<summary><strong>Skins</strong></summary>
-
-- **Trade registry.** Records each buy and sale: item, float, pattern, stickers, prices, dates, notes and an optional Steam screenshot.
-- **Steam inventory.** Shows your live CS2 inventory and links each item to its registry entry.
-- **Profit and loss.** Totals invested and realised gains, worked out from the prices you enter.
-- **USD only.** Prices are what you paid and received, in USD. Nothing is fetched from third parties and nothing is converted.
-- **Sharing.** Every trade can be shared through a public link that can't be guessed.
-
-</details>
+Your financial data is private to you by default. New areas are added as their own modules on the same platform.
 
 ## Platform
 
-- **Accounts.** Email sign-up with verification, password reset and Steam account linking.
-- **Profiles.** A public page per user, with privacy controls.
-- **Social.** An activity feed, friends and announcements.
-- **Administration.** Role-based admin and moderator panels, user management and a moderation log.
-- **Security.** Access tokens are held in memory only, and refresh tokens are HttpOnly cookies. Auth endpoints are rate-limited, HTTP headers are hardened and CORS is restricted.
+Accounts with email verification, public profiles with privacy controls, role-based administration and moderation, and hardened authentication.
 
 ---
 
