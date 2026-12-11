@@ -11,7 +11,7 @@ Private asset management in one place. Verumen gives you an overview of what you
 | Area | In short |
 |---|---|
 | **Home** | An overview of your account and every area, with search and quick actions. |
-| **Finance** | Your net worth across accounts and currencies, followed month by month, plus a private document vault. |
+| **Finance** | Asset management & historical tracking. |
 | **Skins** | CS2 skin trades from purchase to sale, with performance and yearly summaries. |
 | **Social** | Profiles, friends and an activity feed, for the parts you choose to share. |
 
@@ -81,17 +81,46 @@ Every push to `main` deploys to both.
 ## Structure
 
 ```
-server.js            API
-supabase.js          Database and auth clients
-setup.js             First-run admin setup
+server.js                API
+supabase.js              Database and auth clients
+setup.js                 First-run admin setup
 frontend/src/
-  App.jsx            Routing and session
-  GlobalBar.jsx      Top bar
-  SocialFeed.jsx     Feed
-  ProfilePageView.jsx
-  AdminPanel.jsx
-  ModeratorPanel.jsx
-  CSSkins.jsx        Skins tool
+  main.jsx               Entry point
+  App.jsx                Routing and session
+  GlobalBar.jsx          Top bar
+  HomePage.jsx           Account home
+
+  Finance.jsx            Finance section list
+  FinanceCapital.jsx     Capital: accounts, check-ins, net worth
+  capitalStats.js        Capital calculations and number formatting
+  FinanceDocuments.jsx   Document vault
+  DocViewer.jsx          In-page document viewer and editor
+
+  CSSkins.jsx            Skins tool
+  SkinsPerformance.jsx   Skins performance charts
+  SkinsSummary.jsx       Skins yearly summary
+  tradeStats.js          Trade calculations
+
+  SocialFeed.jsx         Feed
+  FriendsPage.jsx        Friends
+  ProfilePageView.jsx    Profiles
+  ProfileEditPage.jsx    Edit profile
+  SettingsPage.jsx       Account settings
+
+  AdminPanel.jsx         Admin panel
+  ModeratorPanel.jsx     Moderator panel
+  ModLog.jsx             Moderation log
+  DevTools.jsx           Developer tools
+  AuthScreens.jsx        Sign-in and account screens
+
+  term.jsx               Shared UI pieces (panels, buttons, badges)
+  Select.jsx             Standard dropdown
+  chartKit.js            Chart helpers
+  ChartParts.jsx         Chart components
+  icons.jsx              Icons
+  ui.js                  Layout constants
+  index.css              Global styles
+  …                      Smaller helpers (session token, cache, presence, site lock, backdrops)
 ```
 
 ---
