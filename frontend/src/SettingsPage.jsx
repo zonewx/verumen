@@ -247,7 +247,7 @@ function RemindersSection() {
           <p className="text-sm text-zinc-200">Monthly check-in reminder</p>
           <p className="text-xs text-zinc-500 mt-1 max-w-lg">
             An email on the {state?.day || 25}th of each month, about a week before the month ends, reminding you to update your
-            balances in Asset management. Skipped when every account is already up to date that month.
+            account balances. Skipped when every account is already up to date that month.
           </p>
           {state && !canEnable && !on && (
             <p className="font-mono text-[11px] mt-2 text-amber-300/90">Add and verify an email address above to turn this on.</p>
