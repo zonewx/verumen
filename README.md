@@ -12,7 +12,7 @@ Private asset management in one place. Verumen gives you an overview of what you
 |---|---|
 | **Home** | An overview of your account and every area, with search and quick actions. |
 | **Finance** | Asset management & historical tracking. |
-| **Skins** | CS2 skin trades from purchase to sale, with performance and yearly summaries. |
+| **Skins** | Counter-Strike skin trades from purchase to sale, with performance and yearly summaries. |
 | **Social** | Profiles, friends and an activity feed, for the parts you choose to share. |
 
 Your financial data is private to you by default. New areas are added as their own modules on the same platform.
