@@ -5,6 +5,7 @@ import { getToken } from './tokenStore';
 import { flash } from './flash';
 import { termBtn, termBtnGo, termInput, termLabel, termCard, Panel, Badge, Dot, TermLoading, AsciiLoader, Busy } from './term';
 import { IconImage } from './icons';
+import Select from './Select';
 
 const COUNTRIES = [
   { code: 'se', name: 'Sweden' }, { code: 'no', name: 'Norway' }, { code: 'dk', name: 'Denmark' },
@@ -17,6 +18,7 @@ const COUNTRIES = [
   { code: 'sg', name: 'Singapore' }, { code: 'in', name: 'India' }, { code: 'br', name: 'Brazil' },
   { code: 'za', name: 'South Africa' }, { code: 'ae', name: 'UAE' }, { code: 'ru', name: 'Russia' },
 ];
+const COUNTRY_OPTIONS = COUNTRIES.map(c => ({ value: c.code, label: c.name }));
 
 const BIO_MAX = 200;
 const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
@@ -260,9 +262,7 @@ export default function ProfileEditPage({ authUsername }) {
               <label className={termLabel} htmlFor="country">Country</label>
               <div className="flex items-center gap-3">
                 <img src={`https://flagcdn.com/${form.country}.svg`} alt="" className="w-8 h-6 rounded-sm shrink-0" />
-                <select id="country" value={form.country} onChange={e => set('country', e.target.value)} className={termInput}>
-                  {COUNTRIES.map(c => <option key={c.code} value={c.code}>{c.name}</option>)}
-                </select>
+                <Select id="country" value={form.country} onChange={v => set('country', v)} options={COUNTRY_OPTIONS} />
               </div>
             </div>
           </div>
