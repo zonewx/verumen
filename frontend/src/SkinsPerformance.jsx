@@ -1,59 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Panel, Stat, TermLoading, termBtn, termBtnGo } from './term';
 import { useTrades, normalize, closedTrades, monthlyRealised, cumulativeRealised, fmtSigned, fmtPct, isoDay } from './tradeStats';
+import { GAIN, LOSS, BASELINE, AXIS_TEXT, SURFACE, PAD, H, niceTicks, useWidth, barPath, monthLabels } from './chartKit';
+import { ChartTooltip as Tooltip, YGrid } from './ChartParts';
 
 // Skins → Performance: how closed trades have done. Headline numbers, realised P&L per month (gains above the
 // zero line, losses below it, so the sign never depends on colour), the running total over time, and the best
 // and worst trades. One time-range control above everything.
 
-const GAIN = '#10b981', LOSS = '#ef4444';
-const GRID = 'rgba(63,63,70,0.55)';          // hairline, one step off the surface
-const AXIS_TEXT = '#71717a';                 // zinc-500 text token
 const RANGES = [['all', 'All time'], ['12m', 'Last 12 months'], ['ytd', 'This year']];
 
-// Clean axis ticks covering [min, max] (always including 0)
-function niceTicks(min, max, count = 4) {
-  const lo = Math.min(0, min), hi = Math.max(0, max);
-  const span = hi - lo || 1;
-  const raw = span / count, mag = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw) || 10 * mag;
-  const start = Math.floor(lo / step) * step, end = Math.ceil(hi / step) * step;
-  const ticks = [];
-  for (let v = start; v <= end + step / 2; v += step) ticks.push(Math.round(v * 100) / 100);
-  return ticks;
-}
 const tickLabel = v => {
   const a = Math.abs(v), s = v < 0 ? '-' : '';
   return a >= 10000 ? `${s}$${(a / 1000).toFixed(a % 1000 ? 1 : 0)}K` : `${s}$${a.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
 };
-
-// Width of the chart's container, kept up to date
-function useWidth() {
-  const ref = useRef(null);
-  const [w, setW] = useState(0);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => setW(el.clientWidth));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  return [ref, w];
-}
-
-function Tooltip({ x, y, width, children }) {
-  if (x == null) return null;
-  const left = Math.min(Math.max(x, 70), width - 70);
-  return (
-    <div className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-md border border-zinc-700 bg-zinc-950/95 px-2.5 py-1.5 shadow-xl shadow-black/50 whitespace-nowrap"
-      style={{ left, top: y - 8 }}>
-      {children}
-    </div>
-  );
-}
-
-const PAD = { top: 12, right: 12, bottom: 26, left: 56 };
-const H = 220;
 
 // Realised P&L per month: columns from the zero line, 4px rounded at the data end, square at the baseline
 function MonthlyChart({ months }) {
@@ -67,40 +27,21 @@ function MonthlyChart({ months }) {
   const band = months.length ? plotW / months.length : 0;
   const barW = Math.max(2, Math.min(24, band - 2));    // capped at 24px, with at least a 2px gap between bars
   const zero = y(0);
-  const labelEvery = Math.max(1, Math.ceil(months.length / Math.max(1, Math.floor(plotW / 44))));
-  // The first label of each year carries the year ("Feb 26"), so the axis shows where a new year starts
-  const labelled = months.map((m, i) => i % labelEvery === 0);
-  const showYear = months.map((m, i) => labelled[i] && !months.slice(0, i).some((p, j) => labelled[j] && p.date.getFullYear() === m.date.getFullYear()));
-  const bar = (x, v) => {
-    const top = y(Math.max(v, 0)), bottom = y(Math.min(v, 0));
-    const h = bottom - top;
-    if (h < 0.5) return null;
-    const r = Math.min(4, h, barW / 2);
-    return v >= 0
-      ? `M${x},${bottom} V${top + r} Q${x},${top} ${x + r},${top} H${x + barW - r} Q${x + barW},${top} ${x + barW},${top + r} V${bottom} Z`
-      : `M${x},${top} H${x + barW} V${bottom - r} Q${x + barW},${bottom} ${x + barW - r},${bottom} H${x + r} Q${x},${bottom} ${x},${bottom - r} Z`;
-  };
+  const labels = monthLabels(months.map(m => m.date), plotW);
   const h = hover != null ? months[hover] : null;
   return (
     <div ref={ref} className="relative">
       {width > 0 && (
         <svg width={width} height={H} role="img" aria-label="Realised profit and loss per month">
-          {ticks.map(t => (
-            <g key={t}>
-              <line x1={PAD.left} x2={width - PAD.right} y1={y(t)} y2={y(t)} stroke={t === 0 ? 'rgba(113,113,122,0.8)' : GRID} strokeWidth="1" />
-              <text x={PAD.left - 8} y={y(t)} dy="0.32em" textAnchor="end" fontSize="10" fill={AXIS_TEXT} fontFamily="ui-monospace, monospace" style={{ fontVariantNumeric: 'tabular-nums' }}>{tickLabel(t)}</text>
-            </g>
-          ))}
+          <YGrid ticks={ticks} y={y} width={width} label={tickLabel} />
           {months.map((m, i) => {
             const x = PAD.left + i * band + (band - barW) / 2;
-            const d = bar(x, m.value);
+            const d = barPath(x, m.value, barW, y);
             return (
               <g key={m.key}>
                 {d && <path d={d} fill={m.value >= 0 ? GAIN : LOSS} opacity={hover == null || hover === i ? 1 : 0.45} />}
-                {labelled[i] && (
-                  <text x={PAD.left + i * band + band / 2} y={H - 8} textAnchor="middle" fontSize="10" fill={AXIS_TEXT} fontFamily="ui-monospace, monospace">
-                    {m.date.toLocaleDateString('en-US', { month: 'short' })}{showYear[i] ? ` ${String(m.date.getFullYear()).slice(2)}` : ''}
-                  </text>
+                {labels[i] && (
+                  <text x={PAD.left + i * band + band / 2} y={H - 8} textAnchor="middle" fontSize="10" fill={AXIS_TEXT} fontFamily="ui-monospace, monospace">{labels[i]}</text>
                 )}
                 {/* Hit target: the whole column of the band, bigger than the bar */}
                 <rect x={PAD.left + i * band} y={PAD.top} width={band} height={plotH} fill="transparent"
@@ -108,7 +49,7 @@ function MonthlyChart({ months }) {
               </g>
             );
           })}
-          <line x1={PAD.left} x2={width - PAD.right} y1={zero} y2={zero} stroke="rgba(113,113,122,0.8)" strokeWidth="1" pointerEvents="none" />
+          <line x1={PAD.left} x2={width - PAD.right} y1={zero} y2={zero} stroke={BASELINE} strokeWidth="1" pointerEvents="none" />
         </svg>
       )}
       {h && (
@@ -152,12 +93,7 @@ function CumulativeChart({ points }) {
     <div ref={ref} className="relative">
       {width > 0 && (
         <svg width={width} height={H} role="img" aria-label="Running total of realised profit and loss">
-          {ticks.map(t => (
-            <g key={t}>
-              <line x1={PAD.left} x2={width - PAD.right} y1={y(t)} y2={y(t)} stroke={t === 0 ? 'rgba(113,113,122,0.8)' : GRID} strokeWidth="1" />
-              <text x={PAD.left - 8} y={y(t)} dy="0.32em" textAnchor="end" fontSize="10" fill={AXIS_TEXT} fontFamily="ui-monospace, monospace" style={{ fontVariantNumeric: 'tabular-nums' }}>{tickLabel(t)}</text>
-            </g>
-          ))}
+          <YGrid ticks={ticks} y={y} width={width} label={tickLabel} />
           {xTicks.map((d, i) => (
             <text key={i} x={x(d)} y={H - 8} textAnchor={i === 0 ? 'start' : i === 2 ? 'end' : 'middle'} fontSize="10" fill={AXIS_TEXT} fontFamily="ui-monospace, monospace">
               {d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: '2-digit' })}
@@ -166,11 +102,11 @@ function CumulativeChart({ points }) {
           <path d={area} fill={color} opacity="0.1" />
           <path d={line} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
           {/* End marker with a surface ring, and the end value as the one direct label */}
-          <circle cx={x(points[points.length - 1].date)} cy={y(final)} r="4" fill={color} stroke="#0c0c0e" strokeWidth="2" />
+          <circle cx={x(points[points.length - 1].date)} cy={y(final)} r="4" fill={color} stroke={SURFACE} strokeWidth="2" />
           {hp && (
             <g pointerEvents="none">
               <line x1={x(hp.date)} x2={x(hp.date)} y1={PAD.top} y2={PAD.top + plotH} stroke="rgba(161,161,170,0.5)" strokeWidth="1" />
-              <circle cx={x(hp.date)} cy={y(hp.value)} r="4" fill={color} stroke="#0c0c0e" strokeWidth="2" />
+              <circle cx={x(hp.date)} cy={y(hp.value)} r="4" fill={color} stroke={SURFACE} strokeWidth="2" />
             </g>
           )}
           <rect x={PAD.left} y={PAD.top} width={plotW} height={plotH} fill="transparent" onMouseMove={onMove} onMouseLeave={() => setHover(null)} />

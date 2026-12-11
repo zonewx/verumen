@@ -409,7 +409,7 @@ export default function App() {
     setAuthForm({ username: '', password: '', confirmPassword: '', newPassword: '' });
     navigate('/');
     setUserRole('user');
-    apiCache.bust('/api/cs/'); apiCache.bust('/api/users/'); apiCache.del('/api/announcements'); apiCache.del('/api/feed'); apiCache.del('/api/friends'); apiCache.del('/api/documents');
+    apiCache.bust('/api/cs/'); apiCache.bust('/api/users/'); apiCache.del('/api/announcements'); apiCache.del('/api/feed'); apiCache.del('/api/friends'); apiCache.del('/api/documents'); apiCache.del('/api/capital');
     fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
     if (msg) setSessionExpiredMsg(msg);
     fetch('/api/auth/status').then(r => r.json()).then(d => {
@@ -783,7 +783,7 @@ export default function App() {
           <Route path="/" element={<Navigate to="/home" replace/>}/>
           <Route path="/home" element={<PageShell {...shellProps}><HomePage authUsername={authUsername}/></PageShell>}/>
           <Route path="/feed" element={<PageShell {...shellProps}><SocialFeed authUsername={authUsername} onViewProfile={u=>navigate(`/user/${u}`)}/></PageShell>}/>
-          <Route path="/finance" element={<Navigate to="/finance/documents" replace/>}/>
+          <Route path="/finance" element={<Navigate to="/finance/capital" replace/>}/>
           <Route path="/finance/:section" element={<PageShell {...shellProps}><Finance authUsername={authUsername}/></PageShell>}/>
           <Route path="/friends" element={<PageShell {...shellProps}><FriendsPage authUsername={authUsername}/></PageShell>}/>
           {/* Developer tools (developer role only; the page itself shows a locked notice to everyone else) */}

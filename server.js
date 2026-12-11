@@ -2837,6 +2837,247 @@ app.delete('/api/documents/:id', requireUser, async (req, res) => {
   res.json({ success: true });
 });
 
+// ── Capital ─────────────────────────────────────────────────────────────────
+// Finance → Capital: a private net-worth tracker. You list your accounts (bank, savings, investments, pension,
+// crypto, property, loans) and once a month type in each balance. Four tables, all reachable only through the
+// server (RLS on, no policies) and never through the admin database browser:
+//   capital_groups    named groups of accounts (e.g. all accounts at one broker), for a separate overview of each
+//   capital_accounts  one row per account, in its own currency, optionally in a group (deleting the group keeps the
+//                     account, ungrouped); closed_month stops it counting from that month
+//   capital_balances  one balance per account per month (month = first day of the month); a month without a row
+//                     carries the previous balance forward
+//   capital_settings  the currency totals are shown in
+// Totals are converted with the ECB reference rate at the end of each month (Frankfurter, free, no key).
+const CAP_KINDS = new Set(['cash', 'savings', 'investment', 'pension', 'crypto', 'property', 'other', 'loan', 'debt']);
+const CAP_CURRENCIES = new Set(['AUD', 'BRL', 'CAD', 'CHF', 'CNY', 'CZK', 'DKK', 'EUR', 'GBP', 'HKD', 'HUF', 'IDR', 'ILS', 'INR', 'ISK',
+  'JPY', 'KRW', 'MXN', 'MYR', 'NOK', 'NZD', 'PHP', 'PLN', 'RON', 'SEK', 'SGD', 'THB', 'TRY', 'USD', 'ZAR']);
+const CAP_DEFAULT_CURRENCY = 'SEK';
+const CAP_MAX_ACCOUNTS = 100;
+const CAP_MAX_GROUPS = 50;
+const CAP_MAX_AMOUNT = 1e13;
+const CAP_FIRST_MONTH = '2000-01';
+const capMonthNow = () => new Date().toISOString().slice(0, 7);
+const isCapMonth = v => typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(v) && v >= CAP_FIRST_MONTH && v <= capMonthNow();
+const cleanCapText = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);
+const capAmount = v => {
+  const n = typeof v === 'number' ? v : NaN;
+  return Number.isFinite(n) && Math.abs(n) < CAP_MAX_AMOUNT ? Math.round(n * 100) / 100 : null;
+};
+const formatCapAccount = a => ({
+  id: a.id, name: a.name, kind: a.kind, currency: a.currency, note: a.note || '',
+  closedMonth: a.closed_month ? String(a.closed_month).slice(0, 7) : null, createdAt: a.created_at, groupId: a.group_id || null,
+});
+const CAP_ACCOUNT_COLS = 'id, name, kind, currency, note, closed_month, created_at, group_id';
+const formatCapGroup = g => ({ id: g.id, name: g.name, createdAt: g.created_at });
+// A group id from a request: null (no group), or the id of one of this user's groups. Returns undefined if it's
+// neither, so the caller can refuse it.
+async function capGroupId(uid, v) {
+  if (v === null || v === '') return null;
+  if (!isUuid(v)) return undefined;
+  const { data } = await db.from('capital_groups').select('id').eq('id', v).eq('user_id', uid).maybeSingle();
+  return data ? data.id : undefined;
+}
+const capSetupError = res => res.status(500).json({ error: 'Could not load Capital. Are the capital tables set up?' });
+
+// Month-end exchange rates per EUR: { 'YYYY-MM': { SEK: 11.1, USD: 1.09, ... } }. A finished month never changes, so
+// it's kept for good; the current month is refreshed every 6 hours. One request covers every missing month.
+const capFx = new Map();
+let capFxInflight = null;
+const CAP_FX_TTL = 6 * 60 * 60 * 1000;
+function capMonthsBetween(from, to) {
+  const out = [];
+  let [y, m] = from.split('-').map(Number);
+  const [ty, tm] = to.split('-').map(Number);
+  while (y < ty || (y === ty && m <= tm)) { out.push(`${y}-${String(m).padStart(2, '0')}`); m++; if (m > 12) { m = 1; y++; } }
+  return out;
+}
+async function capRates(fromMonth) {
+  const now = capMonthNow();
+  const months = capMonthsBetween(fromMonth, now);
+  const fresh = k => { const e = capFx.get(k); return e && (k < now || Date.now() - e.at < CAP_FX_TTL); };
+  const missing = months.filter(k => !fresh(k));
+  if (missing.length) {
+    if (!capFxInflight) {
+      // Start a week early, so a month that begins on a weekend still has a rate from just before it
+      const start = new Date(`${missing[0]}-01T00:00:00Z`);
+      start.setUTCDate(start.getUTCDate() - 7);
+      capFxInflight = (async () => {
+        const r = await fetch(`https://api.frankfurter.dev/v1/${start.toISOString().slice(0, 10)}..?base=EUR`, { signal: AbortSignal.timeout(10000) });
+        if (!r.ok) throw new Error(`Frankfurter HTTP ${r.status}`);
+        const { rates } = await r.json();
+        // The last published day of each month is that month's rate
+        const byMonth = {};
+        for (const day of Object.keys(rates || {}).sort()) byMonth[day.slice(0, 7)] = { EUR: 1, ...rates[day] };
+        let last = null;
+        for (const k of capMonthsBetween(missing[0], now)) {
+          if (byMonth[k]) last = byMonth[k];
+          if (last) capFx.set(k, { rates: last, at: Date.now() });
+        }
+      })().finally(() => { capFxInflight = null; });
+    }
+    await capFxInflight;
+  }
+  return Object.fromEntries(months.filter(k => capFx.has(k)).map(k => [k, capFx.get(k).rates]));
+}
+
+app.get('/api/capital', requireUser, async (req, res) => {
+  const uid = req.user.id;
+  const [acc, bal, set, grp] = await Promise.all([
+    db.from('capital_accounts').select(CAP_ACCOUNT_COLS).eq('user_id', uid).order('created_at'),
+    db.from('capital_balances').select('account_id, month, amount, updated_at').eq('user_id', uid).order('month'),
+    db.from('capital_settings').select('display_currency').eq('user_id', uid).maybeSingle(),
+    db.from('capital_groups').select('id, name, created_at').eq('user_id', uid).order('created_at'),
+  ]);
+  if (acc.error || bal.error || set.error || grp.error) return capSetupError(res);
+  const balances = (bal.data || []).map(b => ({ accountId: b.account_id, month: String(b.month).slice(0, 7), amount: Number(b.amount) }));
+  const displayCurrency = set.data?.display_currency || CAP_DEFAULT_CURRENCY;
+  let rates = {}, ratesError = null;
+  const first = balances[0]?.month;
+  const needsFx = (acc.data || []).some(a => a.currency !== displayCurrency);
+  if (first && needsFx) {
+    try { rates = await capRates(first); } catch (e) {
+      log.warn('capital fx failed', { error: e.message });
+      ratesError = 'Exchange rates are unavailable right now, so accounts in other currencies are left out of the totals.';
+    }
+  }
+  const lastCheckIn = (bal.data || []).reduce((m, b) => (b.updated_at > m ? b.updated_at : m), '') || null;
+  res.json({ accounts: (acc.data || []).map(formatCapAccount), groups: (grp.data || []).map(formatCapGroup), balances, displayCurrency, rates, ratesError, lastCheckIn, currencies: [...CAP_CURRENCIES] });
+});
+
+app.put('/api/capital/settings', requireUser, userRateLimit(30, 60 * 1000, 'capital'), async (req, res) => {
+  const cur = String(req.body?.displayCurrency || '').toUpperCase();
+  if (!CAP_CURRENCIES.has(cur)) return res.status(400).json({ error: 'Pick a supported currency.' });
+  const { error } = await db.from('capital_settings').upsert({ user_id: req.user.id, display_currency: cur, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+  if (error) return capSetupError(res);
+  res.json({ displayCurrency: cur });
+});
+
+app.post('/api/capital/accounts', requireUser, userRateLimit(60, 60 * 1000, 'capital'), async (req, res) => {
+  const { name, kind, currency, note, groupId } = req.body || {};
+  const n = cleanCapText(name, 80), cur = String(currency || '').toUpperCase();
+  if (!n) return res.status(400).json({ error: 'Give the account a name.' });
+  if (!CAP_KINDS.has(kind)) return res.status(400).json({ error: 'Pick an account type.' });
+  if (!CAP_CURRENCIES.has(cur)) return res.status(400).json({ error: 'Pick a supported currency.' });
+  const group = await capGroupId(req.user.id, groupId ?? null);
+  if (group === undefined) return res.status(400).json({ error: 'That group no longer exists.' });
+  const { count, error: cErr } = await db.from('capital_accounts').select('id', { count: 'exact', head: true }).eq('user_id', req.user.id);
+  if (cErr) return capSetupError(res);
+  if (count >= CAP_MAX_ACCOUNTS) return res.status(400).json({ error: `You can have up to ${CAP_MAX_ACCOUNTS} accounts.` });
+  const { data, error } = await db.from('capital_accounts')
+    .insert({ user_id: req.user.id, name: n, kind, currency: cur, note: cleanCapText(note, 200), group_id: group })
+    .select(CAP_ACCOUNT_COLS).single();
+  if (error) return res.status(500).json({ error: 'Could not add the account. Please try again.' });
+  res.json({ account: formatCapAccount(data) });
+});
+
+// Rename, retype, add a note, or close/reopen (closedMonth: 'YYYY-MM' or null). The currency can only change while
+// the account has no balances, since changing it would silently reinterpret every amount already entered.
+app.patch('/api/capital/accounts/:id', requireUser, userRateLimit(60, 60 * 1000, 'capital'), async (req, res) => {
+  if (!isUuid(req.params.id)) return res.status(404).json({ error: 'Account not found.' });
+  const { data: acc } = await db.from('capital_accounts').select('id, currency').eq('id', req.params.id).eq('user_id', req.user.id).maybeSingle();
+  if (!acc) return res.status(404).json({ error: 'Account not found.' });
+  const b = req.body || {}, update = {};
+  if (b.name !== undefined) { update.name = cleanCapText(b.name, 80); if (!update.name) return res.status(400).json({ error: 'Give the account a name.' }); }
+  if (b.kind !== undefined) { if (!CAP_KINDS.has(b.kind)) return res.status(400).json({ error: 'Pick an account type.' }); update.kind = b.kind; }
+  if (b.note !== undefined) update.note = cleanCapText(b.note, 200);
+  if (b.groupId !== undefined) {
+    const group = await capGroupId(req.user.id, b.groupId);
+    if (group === undefined) return res.status(400).json({ error: 'That group no longer exists.' });
+    update.group_id = group;
+  }
+  if (b.closedMonth !== undefined) {
+    if (b.closedMonth !== null && !isCapMonth(b.closedMonth)) return res.status(400).json({ error: 'Pick a month that has started.' });
+    update.closed_month = b.closedMonth ? `${b.closedMonth}-01` : null;
+  }
+  if (b.currency !== undefined) {
+    const cur = String(b.currency).toUpperCase();
+    if (!CAP_CURRENCIES.has(cur)) return res.status(400).json({ error: 'Pick a supported currency.' });
+    if (cur !== acc.currency) {
+      const { count } = await db.from('capital_balances').select('month', { count: 'exact', head: true }).eq('account_id', acc.id);
+      if (count) return res.status(400).json({ error: "The currency can't change once balances are entered. Close this account and add a new one instead." });
+      update.currency = cur;
+    }
+  }
+  if (!Object.keys(update).length) return res.status(400).json({ error: 'Nothing to change.' });
+  const { data, error } = await db.from('capital_accounts').update(update).eq('id', acc.id).eq('user_id', req.user.id).select(CAP_ACCOUNT_COLS).single();
+  if (error) return res.status(500).json({ error: 'Could not save the account. Please try again.' });
+  res.json({ account: formatCapAccount(data) });
+});
+
+app.delete('/api/capital/accounts/:id', requireUser, userRateLimit(60, 60 * 1000, 'capital'), async (req, res) => {
+  if (!isUuid(req.params.id)) return res.status(404).json({ error: 'Account not found.' });
+  const { data, error } = await db.from('capital_accounts').delete().eq('id', req.params.id).eq('user_id', req.user.id).select('id');
+  if (error) return res.status(500).json({ error: 'Could not delete the account. Please try again.' });
+  if (!data?.length) return res.status(404).json({ error: 'Account not found.' });
+  res.json({ success: true });   // its balances go with it (on delete cascade)
+});
+
+// Groups: create, rename, delete. Names are unique per person (ignoring case). Deleting a group leaves its accounts
+// and their history as they are, just without a group (on delete set null).
+const capGroupName = async (uid, name, exceptId = null) => {
+  const n = cleanCapText(name, 60);
+  if (!n) return { error: 'Give the group a name.' };
+  const { data, error } = await db.from('capital_groups').select('id, name').eq('user_id', uid);
+  if (error) return { error: 'setup' };
+  if ((data || []).some(g => g.id !== exceptId && g.name.toLowerCase() === n.toLowerCase())) return { error: 'You already have a group with that name.' };
+  return { name: n, count: (data || []).length };
+};
+app.post('/api/capital/groups', requireUser, userRateLimit(60, 60 * 1000, 'capital'), async (req, res) => {
+  const r = await capGroupName(req.user.id, req.body?.name);
+  if (r.error === 'setup') return capSetupError(res);
+  if (r.error) return res.status(400).json({ error: r.error });
+  if (r.count >= CAP_MAX_GROUPS) return res.status(400).json({ error: `You can have up to ${CAP_MAX_GROUPS} groups.` });
+  const { data, error } = await db.from('capital_groups').insert({ user_id: req.user.id, name: r.name }).select('id, name, created_at').single();
+  if (error) return res.status(500).json({ error: 'Could not create the group. Please try again.' });
+  res.json({ group: formatCapGroup(data) });
+});
+app.patch('/api/capital/groups/:id', requireUser, userRateLimit(60, 60 * 1000, 'capital'), async (req, res) => {
+  if (!isUuid(req.params.id)) return res.status(404).json({ error: 'Group not found.' });
+  const r = await capGroupName(req.user.id, req.body?.name, req.params.id);
+  if (r.error === 'setup') return capSetupError(res);
+  if (r.error) return res.status(400).json({ error: r.error });
+  const { data, error } = await db.from('capital_groups').update({ name: r.name }).eq('id', req.params.id).eq('user_id', req.user.id).select('id, name, created_at');
+  if (error) return res.status(500).json({ error: 'Could not rename the group. Please try again.' });
+  if (!data?.length) return res.status(404).json({ error: 'Group not found.' });
+  res.json({ group: formatCapGroup(data[0]) });
+});
+app.delete('/api/capital/groups/:id', requireUser, userRateLimit(60, 60 * 1000, 'capital'), async (req, res) => {
+  if (!isUuid(req.params.id)) return res.status(404).json({ error: 'Group not found.' });
+  const { data, error } = await db.from('capital_groups').delete().eq('id', req.params.id).eq('user_id', req.user.id).select('id');
+  if (error) return res.status(500).json({ error: 'Could not delete the group. Please try again.' });
+  if (!data?.length) return res.status(404).json({ error: 'Group not found.' });
+  res.json({ success: true });
+});
+
+// Monthly check-in: { month: 'YYYY-MM', entries: [{ accountId, amount }] }. A number sets that month's balance;
+// null removes it, so the month falls back to the balance before it.
+app.put('/api/capital/balances', requireUser, userRateLimit(30, 60 * 1000, 'capital'), async (req, res) => {
+  const { month, entries } = req.body || {};
+  if (!isCapMonth(month)) return res.status(400).json({ error: "Pick a month that has started (from 2000 on)." });
+  if (!Array.isArray(entries) || !entries.length || entries.length > CAP_MAX_ACCOUNTS) return res.status(400).json({ error: 'Nothing to save.' });
+  const ids = entries.map(e => e?.accountId);
+  if (!ids.every(isUuid) || new Set(ids).size !== ids.length) return res.status(400).json({ error: 'Unknown account.' });
+  const { data: own, error: oErr } = await db.from('capital_accounts').select('id').eq('user_id', req.user.id).in('id', ids);
+  if (oErr) return capSetupError(res);
+  if ((own || []).length !== ids.length) return res.status(400).json({ error: 'Unknown account.' });
+  const set = [], clear = [];
+  for (const e of entries) {
+    if (e.amount === null) { clear.push(e.accountId); continue; }
+    const amount = capAmount(e.amount);
+    if (amount === null) return res.status(400).json({ error: 'Balances must be numbers.' });
+    set.push({ account_id: e.accountId, user_id: req.user.id, month: `${month}-01`, amount, updated_at: new Date().toISOString() });
+  }
+  if (set.length) {
+    const { error } = await db.from('capital_balances').upsert(set, { onConflict: 'account_id,month' });
+    if (error) return res.status(500).json({ error: 'Could not save the balances. Please try again.' });
+  }
+  if (clear.length) {
+    const { error } = await db.from('capital_balances').delete().eq('user_id', req.user.id).eq('month', `${month}-01`).in('account_id', clear);
+    if (error) return res.status(500).json({ error: 'Could not save the balances. Please try again.' });
+  }
+  res.json({ success: true });
+});
+
 // ── Developer routes ───────────────────────────────────────────────────────────
 async function requireDeveloper(req, res, next) {
   await requireUser(req, res, () => {

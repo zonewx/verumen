@@ -6,6 +6,7 @@ import { useIsOnline } from './presence';
 import { termCard, termStrip, termBtn, termBtnGo, termInput, Badge, Dot, ROLE_TONE } from './term';
 import { IconSearch, IconStar, IconMore } from './icons';
 import { useTrades, normalize, fmtSigned } from './tradeStats';
+import { buildCapital, fmtMoney } from './capitalStats';
 
 // Account home: where you land after signing in. Inspired by account dashboards such as Cloudflare's: a plain
 // header with the main actions, one search that filters the areas and jumps to pages and documents, a table
@@ -38,12 +39,14 @@ function when(d, dayOnly = false) {
 // Every page and action Home's search can jump to
 const PAGES = [
   { label: 'Add trade', hint: 'Skins', to: '/skins/traderegistry?add=1' },
+  { label: 'Check in balances', hint: 'Finance', to: '/finance/capital?checkin=1' },
   { label: 'Upload document', hint: 'Finance', to: '/finance/documents' },
   { label: 'Skins overview', hint: 'Skins', to: '/skins/overview' },
   { label: 'Steam inventory', hint: 'Skins', to: '/skins/inventory' },
   { label: 'Trade registry', hint: 'Skins', to: '/skins/traderegistry' },
   { label: 'Performance', hint: 'Skins', to: '/skins/performance' },
   { label: 'Yearly summary', hint: 'Skins', to: '/skins/summary' },
+  { label: 'Capital (net worth)', hint: 'Finance', to: '/finance/capital' },
   { label: 'Documents', hint: 'Finance', to: '/finance/documents' },
   { label: 'Feed', hint: 'Social', to: '/feed' },
   { label: 'Friends', hint: 'Social', to: '/friends' },
@@ -162,6 +165,8 @@ export default function HomePage({ authUsername }) {
   const { items } = useTrades();
   const trades = useMemo(() => normalize(items), [items]);
   const docs = useCached('/api/documents');
+  const capitalData = useCached('/api/capital');
+  const capital = useMemo(() => (capitalData?.accounts?.length ? buildCapital(capitalData) : null), [capitalData]);
   const friends = useCached('/api/friends');
   const feed = useCached('/api/feed', Array.isArray);
   const announcements = useCached('/api/announcements', Array.isArray) || [];
@@ -190,6 +195,8 @@ export default function HomePage({ authUsername }) {
 
   const documents = docs?.documents || [];
   const lastDoc = documents.reduce((m, d) => Math.max(m, new Date(d.updatedAt || d.createdAt).getTime() || 0), 0);
+  const lastFinance = Math.max(lastDoc, capitalData?.lastCheckIn ? new Date(capitalData.lastCheckIn).getTime() : 0);
+  const docSummary = docs ? plural(documents.length, 'document') : null;
 
   const allFriends = friends?.friends || [];
   const online = allFriends.filter(f => isOnline(f)).length;
@@ -222,10 +229,17 @@ export default function HomePage({ authUsername }) {
       ],
     },
     {
-      id: 'finance', name: 'Finance', about: 'Private documents and capital', to: '/finance/documents',
-      summary: docs ? `${plural(documents.length, 'document')} · ${fmtBytes(docs.usedBytes || 0)} of ${fmtBytes(docs.quotaBytes || QUOTA_FALLBACK)}` : '—',
-      updated: lastDoc ? when(new Date(lastDoc)) : '—',
-      actions: [{ label: 'Upload document', to: '/finance/documents' }],
+      id: 'finance', name: 'Finance', about: 'Net worth, accounts and private documents', to: '/finance/capital',
+      summary: capital?.current
+        ? `net worth ${fmtMoney(capital.current.total, capital.cur)}${docSummary ? ` · ${docSummary}` : ''}`
+        : docs ? `${docSummary} · ${fmtBytes(docs.usedBytes || 0)} of ${fmtBytes(docs.quotaBytes || QUOTA_FALLBACK)}` : '—',
+      updated: lastFinance ? when(new Date(lastFinance)) : '—',
+      actions: [
+        { label: 'Check in balances', to: '/finance/capital?checkin=1' },
+        { label: 'Capital', to: '/finance/capital' },
+        { label: 'Upload document', to: '/finance/documents' },
+        { label: 'Documents', to: '/finance/documents' },
+      ],
     },
     {
       id: 'social', name: 'Social', about: 'Feed and friends', to: '/feed',

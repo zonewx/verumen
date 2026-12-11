@@ -1,27 +1,30 @@
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { Panel } from './term';
+import { sideNavLayout, sideNavAside, sideNavMain } from './ui';
+import FinanceCapital from './FinanceCapital';
 import FinanceDocuments from './FinanceDocuments';
 
 // Finance: private capital management, kept separate from Skins (the skin-trade reports live under Skins).
 // Each section lives at /finance/<key> and is listed on the left, like the Skins and Admin pages. Add a section
 // by adding it here.
 const SECTIONS = [
+  { key: 'capital', label: 'Capital', Component: FinanceCapital },
   { key: 'documents', label: 'Documents', Component: FinanceDocuments },
 ];
 
 export default function Finance({ authUsername }) {
   const { section } = useParams();
   const current = SECTIONS.find(s => s.key === section);
-  if (!current) return <Navigate to="/finance/documents" replace />;
+  if (!current) return <Navigate to="/finance/capital" replace />;
   const { Component } = current;
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto text-white">
-      <div className="max-w-6xl mx-auto px-6 py-8 flex flex-col lg:flex-row gap-4 items-stretch lg:items-start">
-        <div className="flex-1 min-w-0"><Component authUsername={authUsername} /></div>
+      <div className={sideNavLayout}>
+        <div className={sideNavMain}><Component authUsername={authUsername} /></div>
 
-        {/* Section list: on the left from lg up (order-first), above the content on smaller screens */}
-        <aside className="order-first w-full lg:w-60 shrink-0 lg:sticky lg:top-8">
+        {/* Section list: on the left from 1024px, above the content on phones (see sideNavLayout) */}
+        <aside className={`${sideNavAside} lg:sticky lg:top-8`}>
           <Panel title="Finance" flush>
             <nav className="divide-y divide-zinc-800/70">
               {SECTIONS.map(s => {
