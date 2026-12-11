@@ -5,9 +5,11 @@ import apiCache from './apiCache';
 import { flash } from './flash';
 import { IconX, IconRefresh, IconSearch } from './icons';
 import ModLog from './ModLog';
+import Select from './Select';
 import AuthBackdrop from './AuthBackdrop';
 import { AuthCard, EmailVerifyView } from './AuthScreens';
 import { Panel, Stat, AsciiBar, TermLoading, Badge, Dot, termBtn, termBtnGo, termBtnDanger, termInput, termCard, termLabel, termStrip, noSpinner, ROLE_TONE, isStaffRole, Busy } from './term';
+import { sideNavLayout, sideNavAside, sideNavMain } from './ui';
 
 
 const TAB_MAP = {
@@ -448,8 +450,8 @@ export default function AdminPanel({ authUsername, userRole }) {
       )}
 
 
-      <div className="max-w-5xl mx-auto px-6 py-8 flex flex-col lg:flex-row gap-4 items-stretch lg:items-start">
-      <div className="flex-1 min-w-0">
+      <div className={sideNavLayout}>
+      <div className={sideNavMain}>
 
 
         {loading && tab === 'overview' ? (
@@ -831,14 +833,10 @@ export default function AdminPanel({ authUsername, userRole }) {
                         </div>
                         <div className="flex items-center gap-3 normal-case tracking-normal text-[11px]">
                           {tableProfiles && tableData?.rows?.length > 0 && Object.keys(tableData.rows[0]).includes('user_id') && (
-                            <select
-                              value={tableUserFilter}
-                              onChange={e => { const v = e.target.value; setTableUserFilter(v); setTablePage(0); setTableData(null); fetchTableData(selectedTable, 0, v); }}
-                              className="font-mono text-[11px] bg-zinc-900/70 border border-zinc-800 text-zinc-200 rounded-md px-2 py-1 outline-none focus:border-emerald-500/40"
-                            >
-                              <option value="">All users</option>
-                              {tableProfiles.map(p => <option key={p.id} value={p.id}>{p.username}</option>)}
-                            </select>
+                            <Select value={tableUserFilter} aria-label="Filter by user"
+                              onChange={v => { setTableUserFilter(v); setTablePage(0); setTableData(null); fetchTableData(selectedTable, 0, v); }}
+                              options={[{ value: '', label: 'All users' }, ...tableProfiles.map(p => ({ value: p.id, label: p.username }))]}
+                              triggerClassName="font-mono text-[11px] bg-zinc-900/70 border border-zinc-800 text-zinc-200 rounded-md px-2 py-1 outline-none focus:border-emerald-500/40 min-w-32" />
                           )}
                           {tableData?.searched && (
                             <span className="text-emerald-300/80">{tableData.total.toLocaleString()} match{tableData.total === 1 ? '' : 'es'}</span>
@@ -979,9 +977,9 @@ export default function AdminPanel({ authUsername, userRole }) {
         )}
       </div>
 
-      {/* Section selector: on the left from lg up (order-first); above the content on smaller screens,
+      {/* Section selector: on the left from 1024px, above the content on phones (see sideNavLayout),
           since it's the only admin navigation (the top bar entry is a plain link) */}
-      <aside className={`flex flex-col gap-4 order-first w-full lg:w-60 shrink-0 ${tab === 'database' ? '' : 'lg:sticky lg:top-8'}`}>
+      <aside className={`${sideNavAside} flex flex-col gap-4 ${tab === 'database' ? '' : 'lg:sticky lg:top-8'}`}>
         <Panel title="Sections" flush>
           <nav className="divide-y divide-zinc-800/70">
             {SECTIONS.map(sec => {

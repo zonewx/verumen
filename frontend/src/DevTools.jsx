@@ -2,6 +2,7 @@ import { Link, Navigate, useParams } from 'react-router-dom';
 import { Panel, Dot, termCard } from './term';
 import DevLoaders from './DevLoaders';
 import DevShutdown from './DevShutdown';
+import { sideNavLayout, sideNavAside, sideNavMain } from './ui';
 
 // Developer-only tools, reached from Admin panel → Developer tools (lands on /developer/overview). Each tool is a
 // section in the list on the left and lives at /developer/<key>. Add a tool by adding an entry to TOOLS.
@@ -62,11 +63,11 @@ export default function DevTools({ userRole }) {
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto text-white">
-      <div className="max-w-5xl mx-auto px-6 py-8 flex flex-col lg:flex-row gap-4 items-stretch lg:items-start">
-        <div className="flex-1 min-w-0"><Component /></div>
+      <div className={sideNavLayout}>
+        <div className={sideNavMain}><Component /></div>
 
-        {/* Section list: on the left from lg up (order-first), above the content on smaller screens */}
-        <aside className="order-first w-full lg:w-60 shrink-0 lg:sticky lg:top-8 flex flex-col gap-4">
+        {/* Section list: on the left from 1024px, above the content on phones (see sideNavLayout) */}
+        <aside className={`${sideNavAside} lg:sticky lg:top-8 flex flex-col gap-4`}>
           <Panel title="Developer tools" flush>
             <nav className="divide-y divide-zinc-800/70">
               {SECTIONS.map(t => {

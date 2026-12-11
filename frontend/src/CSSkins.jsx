@@ -3,7 +3,7 @@ import { useLocation, useNavigate, Link } from 'react-router-dom';
 import apiCache from './apiCache';
 import { getToken } from './tokenStore';
 import { flash } from './flash';
-import { contentColumn } from './ui';
+import { sideNavLayout, sideNavAside, sideNavMain } from './ui';
 import { termBtn, termBtnGo, termBtnDanger, termInput, termCard, termLabel, Dot, TermLoading, Badge, Panel, AsciiLoader, Busy } from './term';
 
 // Section list on the left (replaces the Skins dropdown in the top bar), same as the admin/moderator panels
@@ -769,10 +769,10 @@ const [inventory, setInventory] = useState(() => apiCache.get('/api/cs/inventory
 
   return (
     <div className={`flex flex-col flex-1 min-h-0 overflow-y-auto text-white`}>
-      <div className={`${contentColumn} px-6 py-8 w-full flex flex-col lg:flex-row gap-4 items-stretch lg:items-start`}>
+      <div className={sideNavLayout}>
 
-        {/* Section selector: on the left from lg up (order-first), above the content on smaller screens */}
-        <aside className="order-first w-full lg:w-60 shrink-0 lg:sticky lg:top-8">
+        {/* Section selector: on the left from 1024px, above the content on phones (see sideNavLayout) */}
+        <aside className={`${sideNavAside} lg:sticky lg:top-8`}>
           <Panel title="Skins" flush>
             <nav className="divide-y divide-zinc-800/70">
               {SKINS_SECTIONS.map(sec => {
@@ -792,7 +792,7 @@ const [inventory, setInventory] = useState(() => apiCache.get('/api/cs/inventory
           </Panel>
         </aside>
 
-        <div className="flex-1 min-w-0">
+        <div className={sideNavMain}>
 
           {/* OVERVIEW */}
           {tab === 'overview' && (

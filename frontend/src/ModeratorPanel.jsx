@@ -5,6 +5,7 @@ import { flash } from './flash';
 import { IconX, IconRefresh } from './icons';
 import ModLog from './ModLog';
 import { termBtn, termBtnGo, termBtnDanger, termInput, termCard, termLabel, termStrip, Panel, Stat, AsciiBar, Dot, TermLoading, Badge, ROLE_TONE, isStaffRole } from './term';
+import { sideNavLayout, sideNavAside, sideNavMain } from './ui';
 
 const SECTIONS = [
   { key: 'overview', label: 'Overview' },
@@ -151,8 +152,8 @@ export default function ModeratorPanel({ authUsername }) {
         </div>
       )}
 
-      <div className="max-w-5xl mx-auto px-6 py-8 flex flex-col lg:flex-row gap-4 items-stretch lg:items-start">
-        <div className="flex-1 min-w-0">
+      <div className={sideNavLayout}>
+        <div className={sideNavMain}>
           {loading ? <TermLoading label="Loading moderator data" className="py-20" /> : (
             <>
               {/* OVERVIEW (read-only) */}
@@ -337,8 +338,8 @@ export default function ModeratorPanel({ authUsername }) {
           )}
         </div>
 
-        {/* Section selector: on the left from lg up (order-first), above the content on smaller screens */}
-        <aside className="flex flex-col gap-4 order-first w-full lg:w-60 shrink-0 lg:sticky lg:top-8">
+        {/* Section selector: on the left from 1024px, above the content on phones (see sideNavLayout) */}
+        <aside className={`${sideNavAside} flex flex-col gap-4 lg:sticky lg:top-8`}>
           <Panel title="Moderator panel" flush>
             <nav className="divide-y divide-zinc-800/70">
               {SECTIONS.map(sec => {

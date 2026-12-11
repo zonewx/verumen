@@ -48,4 +48,15 @@ body {
 button, [role="button"], select, label[for] { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 
-
+/* Pages with a section list on the left (Skins, Finance, Admin, Moderator, Developer tools); see sideNavLayout in
+   ui.js. Phones: one column, list on top. From 1024px: the list on the left, the content filling the rest, all
+   inside the same column as the top bar. */
+.side-nav-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+@media (min-width: 1024px) {
+  .side-nav-layout { grid-template-columns: 15rem minmax(0, 1fr); gap: 1.5rem; }
+}
