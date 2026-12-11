@@ -414,7 +414,7 @@ function AmountInput({ value, onChange, ...rest }) {
     }} />;
 }
 
-// One field per open account for the chosen month. An empty field keeps the balance from before (shown as the
+// Floats over the page like Add account and New group. One field per open account for the chosen month. An empty field keeps the balance from before (shown as the
 // placeholder); clearing a value entered for this month removes it.
 function CheckIn({ data, cap, onSaved, onClose }) {
   const [month, setMonth] = useState(thisMonth());
@@ -446,7 +446,7 @@ function CheckIn({ data, cap, onSaved, onClose }) {
   };
 
   return (
-    <Panel title="Check in" right={<button onClick={onClose} className="font-mono text-zinc-400 hover:text-white transition normal-case tracking-normal">Close</button>}>
+    <Dialog title="Check in" onClose={onClose}>
       <form onSubmit={save} className="flex flex-col gap-4">
         <div className="flex flex-col sm:flex-row sm:items-end gap-3">
           <div>
@@ -466,7 +466,7 @@ function CheckIn({ data, cap, onSaved, onClose }) {
                     <span className="block text-sm text-zinc-200 truncate">{a.name}</span>
                     <span className="block font-mono text-[10px] text-zinc-500">{KIND_LABEL[a.kind]}{isDebt(a.kind) ? ' · what you owe' : ''}</span>
                   </label>
-                  <div className="relative sm:w-60">
+                  <div className="relative sm:w-80">
                     <AmountInput id={`ci-${a.id}`} value={values[a.id] ?? ''}
                       onChange={next => setValues(v => ({ ...v, [a.id]: next }))}
                       placeholder={carried ? `${fmtMoney(carried.amount, a.currency, { decimals: 2 })} (${monthName(carried.month)})` : 'No balance yet'}
@@ -487,7 +487,7 @@ function CheckIn({ data, cap, onSaved, onClose }) {
           {error && <p role="alert" className="font-mono text-[11px] text-red-400">{error}</p>}
         </div>
       </form>
-    </Panel>
+    </Dialog>
   );
 }
 
@@ -777,7 +777,7 @@ export default function FinanceCapital() {
       ? [...groups.map(g => ({ key: g.id, group: g, accounts: openAccounts.filter(a => a.groupId === g.id) })),
          ...(openAccounts.some(a => !a.groupId) ? [{ key: 'none', group: null, accounts: openAccounts.filter(a => !a.groupId) }] : [])]
       : [{ key: 'all', group: null, accounts: openAccounts, plain: true }];
-  const viewOptions = [{ value: 'all', label: 'All accounts' }, ...groups.map(g => ({ value: g.id, label: g.name }))];
+  const viewOptions = [{ value: 'all', label: 'All groups' }, ...groups.map(g => ({ value: g.id, label: g.name }))];
   const row = a => <AccountRow key={a.id} account={a} cap={cap} currencies={currencies} groups={groups} onChanged={load} />;
 
   return (
@@ -791,7 +791,7 @@ export default function FinanceCapital() {
           {groups.length > 0 && (
             <span className="flex items-center gap-2">
               View
-              <Select value={view} onChange={setView} aria-label="Show all accounts or one group" options={viewOptions}
+              <Select value={view} onChange={setView} aria-label="Show all groups or just one" options={viewOptions}
                 triggerClassName="rounded-md border border-zinc-800 bg-zinc-900/70 px-2 py-1 font-mono text-[11px] text-zinc-200 normal-case tracking-normal outline-none focus:border-emerald-500/40 min-w-[8.5rem] max-w-[14rem]" />
             </span>
           )}
@@ -833,7 +833,7 @@ export default function FinanceCapital() {
       {viewGroup && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-800/80 bg-zinc-900/40 px-4 py-2">
           <p className="text-sm text-zinc-300">Showing the group <span className="text-white">{viewGroup.name}</span> only.</p>
-          <button onClick={() => setView('all')} className={termBtn}>Show all accounts</button>
+          <button onClick={() => setView('all')} className={termBtn}>Show all groups</button>
         </div>
       )}
 
